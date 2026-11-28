@@ -110,13 +110,6 @@ jobs:
           git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git /tmp/pmbootstrap
           sudo pip3 install --break-system-packages /tmp/pmbootstrap
 
-      - name: Clone pmaports
-        run: |
-          cd "${WORKSPACE_DIR}"
-          PMAPORTS_BR="${{ inputs.pmaports_branch || env.PMAPORTS_BRANCH }}"
-          git clone --branch "${PMAPORTS_BR}" --depth 1 \
-            "${PMAPORTS_REPO}" pmaports
-
       - name: Initialize pmbootstrap (with expect for non-interactive init)
         run: |
           cd "${WORKSPACE_DIR}"
@@ -125,7 +118,7 @@ jobs:
           sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true
           mkdir -p /workspace/gtaxlwifi-build/pmbootstrap
 
-          # Set up config file
+          # Set up config file - let pmbootstrap manage pmaports internally
           mkdir -p ~/.config
           if [ -f "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ]; then
             cp "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
@@ -142,7 +135,6 @@ jobs:
               printf 'no_fde = true\n'
               printf 'ui = plasma-desktop\n'
               printf 'systemd = true\n'
-              printf 'pmaports = /workspace/gtaxlwifi-build/pmaports\n'
               printf 'channel = edge\n'
             } > ~/.config/pmbootstrap_v3.cfg
           fi
@@ -150,16 +142,13 @@ jobs:
           # Install expect and run non-interactive init with all params
           sudo apt-get install -y -qq expect
 
-          # First, shallow clone pmaports into the work directory so init can find it
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init --shallow 2>&1 | head -20 || true
-
-          # Run non-interactive init with expect - use -c for config, -w for work, -p for pmaports
+          # Run non-interactive init with expect - let pmbootstrap manage pmaports
           expect -c '
             set timeout 60
-            spawn pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init
+            spawn pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init
             expect {
                 "Work path" { send "/workspace/gtaxlwifi-build/pmbootstrap\r"; exp_continue }
-                "pmaports path" { send "/workspace/gtaxlwifi-build/pmaports\r"; exp_continue }
+                "pmaports path" { send "/workspace/gtaxlwifi-build/pmbootstrap/pmaports\r"; exp_continue }
                 "Device" { send "samsung-gtaxlwifi\r"; exp_continue }
                 "Vendor" { send "samsung\r"; exp_continue }
                 "Kernel" { send "linux-samsung-gtaxlwifi\r"; exp_continue }
@@ -173,14 +162,15 @@ jobs:
             }
           '
 
+      
       - name: Find kernel APKBUILD
         id: find-apkbuild
         run: |
-          # Search in main kernel package locations, not archived
-          APKBUILD_PATH=$(find "${WORKSPACE_DIR}/pmaports" -name "APKBUILD" -path "*/kernel/*${KERNEL_PACKAGE}*" | head -1)
+          # Search in main kernel package locations (pmbootstrap clones pmaports to work dir)
+          APKBUILD_PATH=$(find "/workspace/gtaxlwifi-build/pmbootstrap/pmaports" -name "APKBUILD" -path "*/kernel/*${KERNEL_PACKAGE}*" | head -1)
           if [ -z "${APKBUILD_PATH}" ]; then
             # Fallback to any location
-            APKBUILD_PATH=$(find "${WORKSPACE_DIR}/pmaports" -name "APKBUILD" -path "*${KERNEL_PACKAGE}*" | head -1)
+            APKBUILD_PATH=$(find "/workspace/gtaxlwifi-build/pmbootstrap/pmaports" -name "APKBUILD" -path "*${KERNEL_PACKAGE}*" | head -1)
           fi
           if [ -z "${APKBUILD_PATH}" ]; then
             echo "::error::Could not find APKBUILD for ${KERNEL_PACKAGE}"
@@ -304,25 +294,25 @@ jobs:
         run: |
           cd "${WORKSPACE_DIR}"
           cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force "${KERNEL_PACKAGE}"
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmbootstrap/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force "${KERNEL_PACKAGE}"
 
       - name: Build device package
         run: |
           cd "${WORKSPACE_DIR}"
           cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force "${DEVICE_PACKAGE}"
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmbootstrap/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force "${DEVICE_PACKAGE}"
 
       - name: Build fb-refresher package
         run: |
           cd "${WORKSPACE_DIR}"
           cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force fb-refresher
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmbootstrap/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force fb-refresher
 
       - name: Create installation image (recovery ZIP) with plasma-desktop + fb-refresher
         run: |
           cd "${WORKSPACE_DIR}"
           cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout install \
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmbootstrap/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout install \
             --android-recovery-zip \
             --recovery-install-partition=system \
             --add fb-refresher
@@ -331,7 +321,7 @@ jobs:
         run: |
           cd "${WORKSPACE_DIR}"
           cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout export
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmbootstrap/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout export
 
       - name: List build artifacts
         id: list-artifacts
