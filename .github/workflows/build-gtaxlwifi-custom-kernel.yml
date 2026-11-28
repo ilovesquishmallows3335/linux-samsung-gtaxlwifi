@@ -107,11 +107,10 @@ jobs:
       - name: Initialize pmbootstrap (non-interactive)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Use -p flag for pmaports path (global flag), -w for workdir
-          # Device/vendor/kernel/UI/systemd go in config file
-          mkdir -p ~/.config
+          # Write config file to work dir and use -c flag
+          # Use [DEFAULT] section and correct key names
           {
-            printf '[General]\n'
+            printf '[DEFAULT]\n'
             printf 'work = %s\n' "${PMB_WORKDIR}"
             printf 'apkcache = %s\n' "${PMB_APKCACHE}"
             printf 'mirror = %s\n' "${PMB_MIRROR}"
@@ -121,9 +120,10 @@ jobs:
             printf 'no_fde = true\n'
             printf 'ui = kde-desktop\n'
             printf 'systemd = true\n'
-          } > ~/.config/pmbootstrap.cfg
-          # Global flags BEFORE subcommand
-          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init
+            printf 'pmaports = %s/pmaports\n' "${WORKSPACE_DIR}"
+          } > "${PMB_WORKDIR}/pmbootstrap.cfg"
+          # Use -c for config file, -w for workdir, -p for pmaports
+          pmbootstrap --details-to-stdout -c "${PMB_WORKDIR}/pmbootstrap.cfg" -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
