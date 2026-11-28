@@ -122,7 +122,7 @@ jobs:
             printf 'pmaports = %s/pmaports\n' "${WORKSPACE_DIR}"
           } > ~/.config/pmbootstrap.cfg
           # Init without piping yes (config file has all settings)
-          pmbootstrap -w "${PMB_WORKDIR}" init --details-to-stdout
+          pmbootstrap -w "${PMB_WORKDIR}" init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
