@@ -68,7 +68,8 @@ jobs:
           echo "WORKSPACE_DIR=${WORKSPACE_DIR}" >> $GITHUB_ENV
           echo "PMB_WORKDIR=${PMB_WORKDIR}" >> $GITHUB_ENV
           echo "PMB_APKCACHE=${PMB_APKCACHE}" >> $GITHUB_ENV
-          mkdir -p "${WORKSPACE_DIR}" "${PMB_WORKDIR}" "${PMB_APKCACHE}"
+          sudo mkdir -p "${WORKSPACE_DIR}" "${PMB_WORKDIR}" "${PMB_APKCACHE}"
+          sudo chown -R runner:runner "${WORKSPACE_DIR}"
 
       - name: Install dependencies
         run: |
