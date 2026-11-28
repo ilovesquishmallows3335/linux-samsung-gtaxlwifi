@@ -107,18 +107,19 @@ jobs:
       - name: Initialize pmbootstrap (via config file)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create pmbootstrap config file
-          cat > ~/.config/pmbootstrap.cfg << EOF
-[General]
-work = ${PMB_WORKDIR}
-apkcache = ${PMB_APKCACHE}
-mirror = ${PMB_MIRROR}
-device = ${DEVICE}
-vendor = samsung
-kernel = ${KERNEL_PACKAGE}
-no_fde = true
-details_to_stdout = true
-EOF
+          # Create pmbootstrap config file using printf
+          mkdir -p ~/.config
+          {
+            printf '[General]\n'
+            printf 'work = %s\n' "${PMB_WORKDIR}"
+            printf 'apkcache = %s\n' "${PMB_APKCACHE}"
+            printf 'mirror = %s\n' "${PMB_MIRROR}"
+            printf 'device = %s\n' "${DEVICE}"
+            printf 'vendor = samsung\n'
+            printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
+            printf 'no_fde = true\n'
+            printf 'details_to_stdout = true\n'
+          } > ~/.config/pmbootstrap.cfg
           pmbootstrap init
 
       - name: Find kernel APKBUILD
