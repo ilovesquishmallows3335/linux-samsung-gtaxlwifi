@@ -41,7 +41,7 @@ env:
   KERNEL_PACKAGE: linux-samsung-gtaxlwifi
   DEVICE_PACKAGE: device-samsung-gtaxlwifi
   PMAPORTS_REPO: https://gitlab.postmarketos.org/postmarketOS/pmaports.git
-  PMAPORTS_BRANCH: master
+  PMAPORTS_BRANCH: main
   WORKSPACE_DIR: /workspace/gtaxlwifi-build
   PMB_WORKDIR: /workspace/gtaxlwifi-build/pmbootstrap
   PMB_APKCACHE: /workspace/gtaxlwifi-build/apkcache
