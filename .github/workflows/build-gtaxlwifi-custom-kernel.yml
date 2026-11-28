@@ -118,8 +118,8 @@ jobs:
           PMBOOTSTRAP_PMAPORTS: ${{ env.WORKSPACE_DIR }}/pmaports
         run: |
           cd "${WORKSPACE_DIR}"
-          # Use environment variables for all config - no config file needed
-          pmbootstrap --details-to-stdout init
+          # Use -w flag, -y for non-interactive, -p for pmaports
+          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -y init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
