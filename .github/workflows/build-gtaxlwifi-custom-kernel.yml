@@ -93,6 +93,7 @@ jobs:
             gcc-aarch64-linux-gnu \
             g++-aarch64-linux-gnu \
             binutils-aarch64-linux-gnu \
+            gcc-aarch64-linux-gnu-base \
             device-tree-compiler \
             cpio \
             gzip \
@@ -150,12 +151,9 @@ jobs:
           # Install expect and run non-interactive init with all params
           sudo apt-get install -y -qq expect
 
-          # First, initialize pmaports in the work directory
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init --shallow 2>&1 | head -20 || true
-
-          # Run non-interactive init with expect
+          # Run non-interactive init with expect - use -c for config, -w for work, -p for pmaports
           expect -c '
-            set timeout 30
+            set timeout 60
             spawn pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init
             expect {
                 "Work path" { send "/workspace/gtaxlwifi-build/pmbootstrap\r"; exp_continue }
@@ -261,7 +259,7 @@ jobs:
             printf 'arch="aarch64"\n'
             printf 'license="GPL-2.0-only"\n'
             printf 'depends=""\n'
-            printf 'makedepends="linux-headers gcc-aarch64-linux-gnu dtc"\n'
+            printf 'makedepends="linux-headers dtc"\n'
             printf 'options="!check !strip"\n'
             printf 'source="%s"\n' "${SOURCE}"
             printf 'subpackages="$pkgname-dev $pkgname-doc"\n'
