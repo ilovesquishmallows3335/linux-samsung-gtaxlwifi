@@ -107,7 +107,8 @@ jobs:
       - name: Initialize pmbootstrap (non-interactive)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create config file with all settings
+          # Use -p flag for pmaports path (global flag), -w for workdir
+          # Device/vendor/kernel go in config file
           mkdir -p ~/.config
           {
             printf '[General]\n'
@@ -118,11 +119,8 @@ jobs:
             printf 'vendor = samsung\n'
             printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
             printf 'no_fde = true\n'
-            printf 'details_to_stdout = true\n'
-            printf 'pmaports = %s/pmaports\n' "${WORKSPACE_DIR}"
           } > ~/.config/pmbootstrap.cfg
-          # Init without piping yes (config file has all settings)
-          pmbootstrap -w "${PMB_WORKDIR}" init
+          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
