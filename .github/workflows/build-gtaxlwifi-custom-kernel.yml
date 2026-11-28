@@ -104,18 +104,16 @@ jobs:
           git clone --branch "${PMAPORTS_BR}" --depth 1 \
             "${PMAPORTS_REPO}" pmaports
 
-      - name: Set up pmbootstrap config
+      - name: Set up pmbootstrap config (no work path in config)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Force shutdown and clean everything
+          # Clean all possible pmbootstrap directories
           pmbootstrap shutdown 2>/dev/null || true
           sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true
           mkdir -p /workspace/gtaxlwifi-build/pmbootstrap
 
-          # Set up config file location
+          # Set up config file WITHOUT work path (let -w flag override)
           mkdir -p ~/.config
-
-          # Use prebuilt config if available
           if [ -f "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ]; then
             cp "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
             echo "Using prebuilt config from ${WORKSPACE_DIR}/pmbootstrap_v3.cfg"
@@ -123,10 +121,8 @@ jobs:
             cp "${PMB_WORKDIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
             echo "Using prebuilt config from ${PMB_WORKDIR}/pmbootstrap_v3.cfg"
           else
-            # Fallback: generate config
             {
               printf '[General]\n'
-              printf 'work = /workspace/gtaxlwifi-build/pmbootstrap\n'
               printf 'apkcache = /workspace/gtaxlwifi-build/apkcache\n'
               printf 'mirror = http://mirror.postmarketos.org\n'
               printf 'device = samsung-gtaxlwifi\n'
@@ -138,7 +134,7 @@ jobs:
               printf 'pmaports = /workspace/gtaxlwifi-build/pmaports\n'
               printf 'channel = edge\n'
             } > ~/.config/pmbootstrap_v3.cfg
-            echo "Generated config file"
+            echo "Generated config file (no work path)"
           fi
           # Config is ready - skip init and status entirely
 
