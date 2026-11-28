@@ -1,0 +1,398 @@
+name: Build postmarketOS for gtaxlwifi (Custom Kernel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_branch:
+        description: 'Custom kernel branch to build'
+        required: false
+        default: 'gtaxlwifi/7.3'
+        type: choice
+        options:
+          - gtaxlwifi/7.3
+          - gtaxlwifi/7.2
+          - master
+      kernel_repo:
+        description: 'Custom kernel repository'
+        required: false
+        default: 'https://github.com/alessandro-fontana/linux-exynos7870'
+        type: string
+      pmaports_branch:
+        description: 'pmaports branch to use'
+        required: false
+        default: 'master'
+        type: string
+      upload_artifacts:
+        description: 'Upload build artifacts as release assets'
+        required: false
+        default: true
+        type: boolean
+
+  schedule:
+    # Run weekly on Sundays at 02:00 UTC
+    - cron: '0 2 * * 0'
+
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-gtaxlwifi-custom-kernel.yml'
+
+env:
+  DEVICE: samsung-gtaxlwifi
+  KERNEL_PACKAGE: linux-samsung-gtaxlwifi
+  DEVICE_PACKAGE: device-samsung-gtaxlwifi
+  PMAPORTS_REPO: https://gitlab.postmarketos.org/postmarketOS/pmaports.git
+  WORKSPACE_DIR: /workspace/gtaxlwifi-build
+  PMB_WORKDIR: /workspace/gtaxlwifi-build/pmbootstrap
+  PMB_APKCACHE: /workspace/gtaxlwifi-build/apkcache
+  PMB_MIRROR: http://mirror.postmarketos.org
+
+jobs:
+  build:
+    name: Build postmarketOS Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+      id-token: write
+
+    steps:
+      # ============================================================
+      # SETUP
+      # ============================================================
+      - name: Checkout workflow repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up build environment
+        run: |
+          echo "WORKSPACE_DIR=${WORKSPACE_DIR}" >> $GITHUB_ENV
+          echo "PMB_WORKDIR=${PMB_WORKDIR}" >> $GITHUB_ENV
+          echo "PMB_APKCACHE=${PMB_APKCACHE}" >> $GITHUB_ENV
+          mkdir -p "${WORKSPACE_DIR}" "${PMB_WORKDIR}" "${PMB_APKCACHE}"
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git \
+            pmbootstrap \
+            make \
+            gcc \
+            aarch64-linux-gnu-gcc \
+            device-tree-compiler \
+            cpio \
+            gzip \
+            xz-utils \
+            android-tools-mkbootimg \
+            python3 \
+            qemu-user-static \
+            binfmt-support \
+            curl \
+            jq
+
+      # ============================================================
+      # CLONE & CONFIGURE
+      # ============================================================
+      - name: Clone pmaports
+        run: |
+          cd "${WORKSPACE_DIR}"
+          git clone --branch "${{ inputs.pmaports_branch || env.PMAPORTS_BRANCH }}" --depth 1 \
+            "${PMAPORTS_REPO}" pmaports
+
+      - name: Initialize pmbootstrap
+        run: |
+          cd "${WORKSPACE_DIR}"
+          pmbootstrap init \
+            --workdir="${PMB_WORKDIR}" \
+            --apkcache="${PMB_APKCACHE}" \
+            --mirror="${PMB_MIRROR}" \
+            --device="${DEVICE}" \
+            --vendor=samsung \
+            --kernel="${KERNEL_PACKAGE}" \
+            --no-fde \
+            --details-to-stdout
+
+      # ============================================================
+      # MODIFY KERNEL PACKAGE
+      # ============================================================
+      - name: Find kernel APKBUILD
+        id: find-apkbuild
+        run: |
+          APKBUILD_PATH=$(find "${WORKSPACE_DIR}/pmaports" -name "APKBUILD" -path "*${KERNEL_PACKAGE}*" | head -1)
+          if [ -z "${APKBUILD_PATH}" ]; then
+            echo "::error::Could not find APKBUILD for ${KERNEL_PACKAGE}"
+            exit 1
+          fi
+          echo "apkbuild_path=${APKBUILD_PATH}" >> $GITHUB_OUTPUT
+          echo "Found APKBUILD at: ${APKBUILD_PATH}"
+
+      - name: Fetch latest commit from custom kernel
+        id: kernel-commit
+        run: |
+          KERNEL_REPO="${{ inputs.kernel_repo }}"
+          KERNEL_BRANCH="${{ inputs.kernel_branch }}"
+          LATEST_COMMIT=$(git ls-remote "${KERNEL_REPO}" "refs/heads/${KERNEL_BRANCH}" | cut -f1)
+          if [ -z "${LATEST_COMMIT}" ]; then
+            echo "::error::Could not fetch latest commit from ${KERNEL_REPO}#${KERNEL_BRANCH}"
+            exit 1
+          fi
+          echo "commit=${LATEST_COMMIT}" >> $GITHUB_OUTPUT
+          echo "Latest commit: ${LATEST_COMMIT}"
+
+      - name: Determine kernel version from branch
+        id: kernel-version
+        run: |
+          BRANCH="${{ inputs.kernel_branch }}"
+          if [[ "${BRANCH}" =~ gtaxlwifi/([0-9]+\.[0-9]+) ]]; then
+            VERSION="${BASH_REMATCH[1]}.0"
+          else
+            VERSION="7.3.0"
+          fi
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "Kernel version: ${VERSION}"
+
+      - name: Backup original APKBUILD
+        run: |
+          cp "${{ steps.find-apkbuild.outputs.apkbuild_path }}" "${{ steps.find-apkbuild.outputs.apkbuild_path }}.bak"
+
+      - name: Generate custom kernel APKBUILD
+        env:
+          APKBUILD_PATH: ${{ steps.find-apkbuild.outputs.apkbuild_path }}
+          CUSTOM_KERNEL_REPO: ${{ inputs.kernel_repo }}
+          CUSTOM_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+          LATEST_COMMIT: ${{ steps.kernel-commit.outputs.commit }}
+          PKGVER: ${{ steps.kernel-version.outputs.version }}
+        run: |
+          # Write APKBUILD using printf to avoid heredoc parsing issues
+          cat > "${APKBUILD_PATH}" << 'APKBUILD_EOF'
+# Maintainer: GitHub Actions build for gtaxlwifi with custom kernel
+pkgname=linux-samsung-gtaxlwifi
+pkgver=__PKGVER__
+pkgrel=0
+pkgdesc="Linux kernel for Samsung Galaxy Tab A 7.0 (2016) - Exynos 7870 (custom: alessandro-fontana/linux-exynos7870)"
+url="https://github.com/alessandro-fontana/linux-exynos7870"
+arch="aarch64"
+license="GPL-2.0-only"
+depends=""
+makedepends="linux-headers aarch64-linux-gnu-gcc dtc"
+options="!check !strip"
+source="git+__CUSTOM_KERNEL_REPO__#branch=__CUSTOM_KERNEL_BRANCH__"
+subpackages="$pkgname-dev $pkgname-doc"
+_commit="__LATEST_COMMIT__"
+_config="gtaxlwifi_defconfig"
+
+build() {
+    cd "${srcdir}/${pkgname}"
+
+    # Apply any patches from pmaports
+    for patch in ${source[@]}; do
+        case $patch in
+            *.patch)
+                msg "Applying patch $patch"
+                patch -p1 < "${srcdir}/${patch}"
+                ;;
+        esac
+    done
+
+    # Use the defconfig
+    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- ${_config}
+
+    # Build kernel
+    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) Image.gz dtbs
+}
+
+package() {
+    cd "${srcdir}/${pkgname}"
+
+    # Install kernel image
+    install -Dm644 arch/arm64/boot/Image.gz "${pkgdir}/boot/Image.gz"
+
+    # Install DTBs
+    install -d "${pkgdir}/boot/dtbs"
+    find arch/arm64/boot/dts -name "*.dtb" -exec install -m644 {} "${pkgdir}/boot/dtbs/" \;
+
+    # Install modules
+    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- INSTALL_MOD_PATH="${pkgdir}" modules_install
+
+    # Remove build and source links
+    rm -f "${pkgdir}/lib/modules/$(make -s kernelrelease)/build"
+    rm -f "${pkgdir}/lib/modules/$(make -s kernelrelease)/source"
+}
+APKBUILD_EOF
+
+          # Now substitute the placeholders with actual values
+          sed -i "s|__PKGVER__|${PKGVER}|g" "${APKBUILD_PATH}"
+          sed -i "s|__CUSTOM_KERNEL_REPO__|${CUSTOM_KERNEL_REPO}|g" "${APKBUILD_PATH}"
+          sed -i "s|__CUSTOM_KERNEL_BRANCH__|${CUSTOM_KERNEL_BRANCH}|g" "${APKBUILD_PATH}"
+          sed -i "s|__LATEST_COMMIT__|${LATEST_COMMIT}|g" "${APKBUILD_PATH}"
+          echo "Generated custom APKBUILD"
+
+      - name: Show APKBUILD diff
+        run: |
+          diff -u "${{ steps.find-apkbuild.outputs.apkbuild_path }}.bak" "${{ steps.find-apkbuild.outputs.apkbuild_path }}" || true
+
+      # ============================================================
+      # BUILD
+      # ============================================================
+      - name: Regenerate kernel checksums
+        run: |
+          cd "${WORKSPACE_DIR}"
+          pmbootstrap --workdir="${PMB_WORKDIR}" --apkcache="${PMB_APKCACHE}" checksum "${KERNEL_PACKAGE}"
+
+      - name: Build kernel package
+        run: |
+          cd "${WORKSPACE_DIR}"
+          pmbootstrap --workdir="${PMB_WORKDIR}" --apkcache="${PMB_APKCACHE}" build --force "${KERNEL_PACKAGE}"
+
+      - name: Build device package
+        run: |
+          cd "${WORKSPACE_DIR}"
+          pmbootstrap --workdir="${PMB_WORKDIR}" --apkcache="${PMB_APKCACHE}" build --force "${DEVICE_PACKAGE}"
+
+      - name: Create installation image (recovery ZIP)
+        run: |
+          cd "${WORKSPACE_DIR}"
+          pmbootstrap --workdir="${PMB_WORKDIR}" --apkcache="${PMB_APKCACHE}" install \
+            --android-recovery-zip \
+            --recovery-install-partition=system \
+            --details-to-stdout
+
+      - name: Export build artifacts
+        run: |
+          cd "${WORKSPACE_DIR}"
+          pmbootstrap --workdir="${PMB_WORKDIR}" --apkcache="${PMB_APKCACHE}" export
+
+      # ============================================================
+      # ARTIFACTS & RELEASE
+      # ============================================================
+      - name: List build artifacts
+        id: list-artifacts
+        run: |
+          ARTIFACT_DIR="${PMB_WORKDIR}/cache/export"
+          echo "Artifacts in ${ARTIFACT_DIR}:"
+          ls -la "${ARTIFACT_DIR}"
+
+          # Find key files
+          BOOT_IMG=$(find "${ARTIFACT_DIR}" -name "boot.img" | head -1)
+          RECOVERY_ZIP=$(find "${ARTIFACT_DIR}" -name "*recovery*.zip" | head -1)
+          ROOTFS=$(find "${ARTIFACT_DIR}" -name "rootfs.tar.gz" | head -1)
+
+          echo "boot_img=${BOOT_IMG}" >> $GITHUB_OUTPUT
+          echo "recovery_zip=${RECOVERY_ZIP}" >> $GITHUB_OUTPUT
+          echo "rootfs=${ROOTFS}" >> $GITHUB_OUTPUT
+          echo "artifact_dir=${ARTIFACT_DIR}" >> $GITHUB_OUTPUT
+
+      - name: Verify artifacts
+        run: |
+          echo "Verifying artifacts..."
+          file "${{ steps.list-artifacts.outputs.boot_img }}"
+          unzip -l "${{ steps.list-artifacts.outputs.recovery_zip }}"
+          echo "Kernel version in boot image:"
+          strings "${{ steps.list-artifacts.outputs.boot_img }}" | grep -i "linux version" | head -1
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmarketos-gtaxlwifi-${{ inputs.kernel_branch }}-${{ github.run_number }}
+          path: |
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/boot.img
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/*recovery*.zip
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/rootfs.tar.gz
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/*.apk
+          retention-days: 30
+
+      - name: Create release
+        if: ${{ inputs.upload_artifacts && github.event_name == 'workflow_dispatch' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gtaxlwifi-${{ inputs.kernel_branch }}-${{ github.run_number }}
+          name: "postmarketOS gtaxlwifi - ${{ inputs.kernel_branch }} - Build #${{ github.run_number }}"
+          body: |
+            ## postmarketOS for Samsung Galaxy Tab A 7.0 (gtaxlwifi)
+
+            Built with custom kernel from **${{ inputs.kernel_repo }}** branch **${{ inputs.kernel_branch }}**
+
+            ### Kernel Details
+            - **Source**: ${{ inputs.kernel_repo }}
+            - **Branch**: ${{ inputs.kernel_branch }}
+            - **Commit**: ${{ steps.kernel-commit.outputs.commit }}
+            - **Version**: ${{ steps.kernel-version.outputs.version }}
+
+            ### Artifacts
+            - `boot.img` - Kernel + DTB for fastboot flash
+            - `*recovery*.zip` - **Flashable via TWRP (recommended)**
+            - `rootfs.tar.gz` - Root filesystem
+            - `*.apk` - Built packages
+
+            ### Flashing Instructions
+
+            **Via TWRP (Recommended):**
+            1. Boot device into TWRP recovery
+            2. Copy the recovery ZIP to device storage
+            3. In TWRP: Install → Select ZIP → Swipe to flash
+            4. Reboot
+
+            **Via Fastboot:**
+            ```bash
+            fastboot flash boot boot.img
+            ```
+
+            ### Build Info
+            - **Workflow**: ${{ github.workflow }}
+            - **Run**: ${{ github.run_number }}
+            - **Commit**: ${{ github.sha }}
+            - **Date**: ${{ github.event.head_commit.timestamp || 'manual trigger' }}
+          draft: false
+          prerelease: true
+          files: |
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/boot.img
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/*recovery*.zip
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/rootfs.tar.gz
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # ============================================================
+      # CLEANUP
+      # ============================================================
+      - name: Cleanup workspace
+        if: always()
+        run: |
+          # Keep artifacts, clean build cache only
+          rm -rf "${PMB_WORKDIR}/cache/aps" || true
+          rm -rf "${PMB_WORKDIR}/cache/build" || true
+          echo "Cleanup complete"
+
+  # ============================================================
+  # SECONDARY JOB: Verify kernel config
+  # ============================================================
+  verify-config:
+    name: Verify Kernel Config
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: build
+    if: always()
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify kernel config options
+        run: |
+          # This would run after build to verify config
+          # For now, just document required options
+          echo "Required kernel config options for postmarketOS:"
+          echo "  CONFIG_CGROUPS=y"
+          echo "  CONFIG_NAMESPACES=y"
+          echo "  CONFIG_FHANDLE=y"
+          echo "  CONFIG_EFI_STUB=y"
+          echo "  CONFIG_DM_VERITY=y"
+          echo "  CONFIG_EROFS_FS=y"
+          echo "  CONFIG_BLK_DEV_LOOP=y"
+          echo "  CONFIG_USB_GADGET_NCM=y"
+          echo "  CONFIG_EFI_PARTITION=y"
+          echo ""
+          echo "These should be verified in the built kernel config."
