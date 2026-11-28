@@ -107,24 +107,37 @@ jobs:
       - name: Initialize pmbootstrap (non-interactive via config file)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create complete config file to skip all prompts using printf
-          mkdir -p ~/.config
-          {
-            printf '[General]\n'
-            printf 'work = %s\n' "${PMB_WORKDIR}"
-            printf 'apkcache = %s\n' "${PMB_APKCACHE}"
-            printf 'mirror = %s\n' "${PMB_MIRROR}"
-            printf 'device = %s\n' "${DEVICE}"
-            printf 'vendor = samsung\n'
-            printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
-            printf 'no_fde = true\n'
-            printf 'ui = kde-desktop\n'
-            printf 'systemd = true\n'
-            printf 'pmaports = %s\n' "${WORKSPACE_DIR}/pmaports"
-            printf 'channel = edge\n'
-          } > ~/.config/pmbootstrap.cfg
+          # Option 1: Use existing pmbootstrap config file if available
+          # Copy your prebuilt config to the expected location
+          if [ -f "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ]; then
+            mkdir -p ~/.config
+            cp "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
+            echo "Using prebuilt config from ${WORKSPACE_DIR}/pmbootstrap_v3.cfg"
+          elif [ -f "${PMB_WORKDIR}/pmbootstrap_v3.cfg" ]; then
+            mkdir -p ~/.config
+            cp "${PMB_WORKDIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
+            echo "Using prebuilt config from ${PMB_WORKDIR}/pmbootstrap_v3.cfg"
+          else
+            # Fallback: generate config
+            mkdir -p ~/.config
+            {
+              printf '[General]\n'
+              printf 'work = %s\n' "${PMB_WORKDIR}"
+              printf 'apkcache = %s\n' "${PMB_APKCACHE}"
+              printf 'mirror = %s\n' "${PMB_MIRROR}"
+              printf 'device = %s\n' "${DEVICE}"
+              printf 'vendor = samsung\n'
+              printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
+              printf 'no_fde = true\n'
+              printf 'ui = plasma-desktop\n'
+              printf 'systemd = true\n'
+              printf 'pmaports = %s\n' "${WORKSPACE_DIR}/pmaports"
+              printf 'channel = edge\n'
+            } > ~/.config/pmbootstrap_v3.cfg
+            echo "Generated config file"
+          fi
           # Run init with config file - should be non-interactive
-          pmbootstrap --details-to-stdout -c ~/.config/pmbootstrap.cfg init
+          pmbootstrap --details-to-stdout -c ~/.config/pmbootstrap_v3.cfg init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
@@ -266,7 +279,7 @@ jobs:
           cd "${WORKSPACE_DIR}"
           pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -a "${PMB_APKCACHE}" build --force fb-refresher
 
-      - name: Create installation image (recovery ZIP) with kde-desktop + fb-refresher
+      - name: Create installation image (recovery ZIP) with plasma-desktop + fb-refresher
         run: |
           cd "${WORKSPACE_DIR}"
           pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -a "${PMB_APKCACHE}" install \
