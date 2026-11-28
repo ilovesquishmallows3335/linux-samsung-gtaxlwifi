@@ -136,9 +136,9 @@ jobs:
             echo "Generated config file"
           fi
 
-          # Verify config has required paths, then skip init (config is already valid)
-          # Just run a harmless command to verify pmbootstrap works
-          pmbootstrap --details-to-stdout -c ~/.config/pmbootstrap_v3.cfg status
+          # Run pmbootstrap with explicit pmaports path (-p) to override config
+          # This completely skips init - just verify with status
+          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -c ~/.config/pmbootstrap_v3.cfg status
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
