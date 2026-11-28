@@ -105,21 +105,20 @@ jobs:
             "${PMAPORTS_REPO}" pmaports
 
       - name: Initialize pmbootstrap (non-interactive)
-        env:
-          PMBOOTSTRAP_WORK: ${{ env.PMB_WORKDIR }}
-          PMBOOTSTRAP_APKCACHE: ${{ env.PMB_APKCACHE }}
-          PMBOOTSTRAP_MIRROR: ${{ env.PMB_MIRROR }}
-          PMBOOTSTRAP_DEVICE: ${{ env.DEVICE }}
-          PMBOOTSTRAP_VENDOR: samsung
-          PMBOOTSTRAP_KERNEL: ${{ env.KERNEL_PACKAGE }}
-          PMBOOTSTRAP_NO_FDE: "true"
-          PMBOOTSTRAP_UI: kde-desktop
-          PMBOOTSTRAP_SYSTEMD: "true"
-          PMBOOTSTRAP_PMAPORTS: ${{ env.WORKSPACE_DIR }}/pmaports
         run: |
           cd "${WORKSPACE_DIR}"
-          # Use -w flag, -y for non-interactive, -p for pmaports
-          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -y init
+          # Pass ALL required params directly to init command
+          pmbootstrap --details-to-stdout \
+            -w "${PMB_WORKDIR}" \
+            -p "${WORKSPACE_DIR}/pmaports" \
+            -y \
+            init \
+            --device="${DEVICE}" \
+            --vendor=samsung \
+            --kernel="${KERNEL_PACKAGE}" \
+            --no-fde \
+            --ui=kde-desktop \
+            --systemd
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
