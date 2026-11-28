@@ -107,22 +107,22 @@ jobs:
       - name: Initialize pmbootstrap (non-interactive via config file)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create complete config file to skip all prompts
+          # Create complete config file to skip all prompts using printf
           mkdir -p ~/.config
-          cat > ~/.config/pmbootstrap.cfg << EOF
-[General]
-work = ${PMB_WORKDIR}
-apkcache = ${PMB_APKCACHE}
-mirror = ${PMB_MIRROR}
-device = ${DEVICE}
-vendor = samsung
-kernel = ${KERNEL_PACKAGE}
-no_fde = true
-ui = kde-desktop
-systemd = true
-pmaports = ${WORKSPACE_DIR}/pmaports
-channel = edge
-EOF
+          {
+            printf '[General]\n'
+            printf 'work = %s\n' "${PMB_WORKDIR}"
+            printf 'apkcache = %s\n' "${PMB_APKCACHE}"
+            printf 'mirror = %s\n' "${PMB_MIRROR}"
+            printf 'device = %s\n' "${DEVICE}"
+            printf 'vendor = samsung\n'
+            printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
+            printf 'no_fde = true\n'
+            printf 'ui = kde-desktop\n'
+            printf 'systemd = true\n'
+            printf 'pmaports = %s\n' "${WORKSPACE_DIR}/pmaports"
+            printf 'channel = edge\n'
+          } > ~/.config/pmbootstrap.cfg
           # Run init with config file - should be non-interactive
           pmbootstrap --details-to-stdout -c ~/.config/pmbootstrap.cfg init
 
