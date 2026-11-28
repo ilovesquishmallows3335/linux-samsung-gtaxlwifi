@@ -260,27 +260,27 @@ jobs:
       - name: Regenerate kernel checksums
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -a "${PMB_APKCACHE}" checksum "${KERNEL_PACKAGE}"
+          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -a "${PMB_APKCACHE}" checksum "${KERNEL_PACKAGE}"
 
       - name: Build kernel package
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -a "${PMB_APKCACHE}" build --force "${KERNEL_PACKAGE}"
+          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -a "${PMB_APKCACHE}" build --force "${KERNEL_PACKAGE}"
 
       - name: Build device package
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -a "${PMB_APKCACHE}" build --force "${DEVICE_PACKAGE}"
+          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -a "${PMB_APKCACHE}" build --force "${DEVICE_PACKAGE}"
 
       - name: Build fb-refresher package
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -a "${PMB_APKCACHE}" build --force fb-refresher
+          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -a "${PMB_APKCACHE}" build --force fb-refresher
 
       - name: Create installation image (recovery ZIP) with plasma-desktop + fb-refresher
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -a "${PMB_APKCACHE}" install \
+          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -a "${PMB_APKCACHE}" install \
             --android-recovery-zip \
             --recovery-install-partition=system \
             --add fb-refresher
@@ -288,7 +288,7 @@ jobs:
       - name: Export build artifacts
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -a "${PMB_APKCACHE}" export
+          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -a "${PMB_APKCACHE}" export
 
       - name: List build artifacts
         id: list-artifacts
