@@ -72,6 +72,17 @@ jobs:
           sudo mkdir -p "${WORKSPACE_DIR}" "${PMB_WORKDIR}" "${PMB_APKCACHE}"
           sudo chown -R runner:runner "${WORKSPACE_DIR}"
 
+      - name: Copy pmbootstrap config to workspace
+        run: |
+          # Copy config from GitHub workspace (where repo is checked out) to build workspace
+          if [ -f "${GITHUB_WORKSPACE}/pmbootstrap_v3.cfg" ]; then
+            cp "${GITHUB_WORKSPACE}/pmbootstrap_v3.cfg" "${WORKSPACE_DIR}/pmbootstrap_v3.cfg"
+            echo "Copied pmbootstrap_v3.cfg to workspace"
+          elif [ -f "${GITHUB_WORKSPACE}/.github/workflows/pmbootstrap_v3.cfg" ]; then
+            cp "${GITHUB_WORKSPACE}/.github/workflows/pmbootstrap_v3.cfg" "${WORKSPACE_DIR}/pmbootstrap_v3.cfg"
+            echo "Copied pmbootstrap_v3.cfg from workflows dir to workspace"
+          fi
+
       - name: Install dependencies (Ubuntu 26.04 compatible)
         run: |
           sudo apt-get update
@@ -261,27 +272,27 @@ jobs:
       - name: Regenerate kernel checksums
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap && mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout checksum "${KERNEL_PACKAGE}"
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true; mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout checksum "${KERNEL_PACKAGE}"
 
       - name: Build kernel package
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap && mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout build --force "${KERNEL_PACKAGE}"
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true; mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout build --force "${KERNEL_PACKAGE}"
 
       - name: Build device package
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap && mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout build --force "${DEVICE_PACKAGE}"
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true; mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout build --force "${DEVICE_PACKAGE}"
 
       - name: Build fb-refresher package
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap && mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout build --force fb-refresher
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true; mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout build --force fb-refresher
 
       - name: Create installation image (recovery ZIP) with plasma-desktop + fb-refresher
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap && mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout install \
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true; mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout install \
             --android-recovery-zip \
             --recovery-install-partition=system \
             --add fb-refresher
@@ -289,7 +300,7 @@ jobs:
       - name: Export build artifacts
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap && mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout export
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true; sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true; mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports --details-to-stdout export
 
       - name: List build artifacts
         id: list-artifacts
