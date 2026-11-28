@@ -139,20 +139,20 @@ jobs:
             } > ~/.config/pmbootstrap_v3.cfg
           fi
 
-          # Run non-interactive init using heredoc with all answers
+          # Run non-interactive init using heredoc with all answers in correct order
           pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init <<'EOF'
-            /workspace/gtaxlwifi-build/pmbootstrap
+/workspace/gtaxlwifi-build/pmbootstrap
 
-            samsung-gtaxlwifi
-            samsung
-            linux-samsung-gtaxlwifi
-            plasma-desktop
-            edge
-            y
-            y
-            n
-            y
-          EOF
+edge
+samsung-gtaxlwifi
+samsung
+linux-samsung-gtaxlwifi
+plasma-desktop
+y
+y
+n
+y
+EOF
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
