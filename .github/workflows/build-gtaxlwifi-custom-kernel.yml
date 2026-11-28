@@ -109,16 +109,19 @@ jobs:
         run: |
           cd "${WORKSPACE_DIR}"
           expect -c '
+            set timeout 30
             spawn pmbootstrap --details-to-stdout -w "'"${PMB_WORKDIR}"'" -p "'"${WORKSPACE_DIR}/pmaports"'" init
             expect {
                 "Work path" { send "'"${PMB_WORKDIR}"'\r"; exp_continue }
-                "pmaports" { send "'"${WORKSPACE_DIR}/pmaports"'\r"; exp_continue }
+                "pmaports path" { send "'"${WORKSPACE_DIR}/pmaports"'\r"; exp_continue }
                 "Device" { send "'"${DEVICE}"'\r"; exp_continue }
                 "Vendor" { send "samsung\r"; exp_continue }
                 "Kernel" { send "'"${KERNEL_PACKAGE}"'\r"; exp_continue }
                 "UI" { send "kde-desktop\r"; exp_continue }
+                "Channel" { send "edge\r"; exp_continue }
                 "systemd" { send "y\r"; exp_continue }
                 "no_fde" { send "y\r"; exp_continue }
+                "Save config" { exp_continue }
                 eof { exit 0 }
                 timeout { exit 1 }
             }
