@@ -20,7 +20,7 @@ on:
       pmaports_branch:
         description: 'pmaports branch to use'
         required: false
-        default: 'master'
+        default: 'main'
         type: string
       upload_artifacts:
         description: 'Upload build artifacts as release assets'
@@ -108,7 +108,7 @@ jobs:
         run: |
           cd "${WORKSPACE_DIR}"
           # Use -p flag for pmaports path (global flag), -w for workdir
-          # Device/vendor/kernel go in config file
+          # Device/vendor/kernel/UI/systemd go in config file
           mkdir -p ~/.config
           {
             printf '[General]\n'
@@ -119,8 +119,10 @@ jobs:
             printf 'vendor = samsung\n'
             printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
             printf 'no_fde = true\n'
+            printf 'ui = kde-desktop\n'
+            printf 'systemd = true\n'
           } > ~/.config/pmbootstrap.cfg
-          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init
+          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init --details-to-stdout
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
@@ -231,12 +233,18 @@ jobs:
           cd "${WORKSPACE_DIR}"
           pmbootstrap --workdir="${PMB_WORKDIR}" --apkcache="${PMB_APKCACHE}" build --force "${DEVICE_PACKAGE}"
 
-      - name: Create installation image (recovery ZIP)
+      - name: Build fb-refresher package
+        run: |
+          cd "${WORKSPACE_DIR}"
+          pmbootstrap --workdir="${PMB_WORKDIR}" --apkcache="${PMB_APKCACHE}" build --force fb-refresher
+
+      - name: Create installation image (recovery ZIP) with kde-desktop + fb-refresher
         run: |
           cd "${WORKSPACE_DIR}"
           pmbootstrap --workdir="${PMB_WORKDIR}" --apkcache="${PMB_APKCACHE}" install \
             --android-recovery-zip \
             --recovery-install-partition=system \
+            --add fb-refresher \
             --details-to-stdout
 
       - name: Export build artifacts
