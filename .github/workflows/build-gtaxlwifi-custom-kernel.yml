@@ -115,7 +115,7 @@ jobs:
           git clone --branch "${PMAPORTS_BR}" --depth 1 \
             "${PMAPORTS_REPO}" pmaports
 
-      - name: Set up pmbootstrap config (no work path in config)
+      - name: Initialize pmbootstrap (with expect for non-interactive init)
         run: |
           cd "${WORKSPACE_DIR}"
           # Clean all possible pmbootstrap directories
@@ -123,14 +123,12 @@ jobs:
           sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true
           mkdir -p /workspace/gtaxlwifi-build/pmbootstrap
 
-          # Set up config file WITHOUT work path (let -w flag override)
+          # Set up config file
           mkdir -p ~/.config
           if [ -f "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ]; then
             cp "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
-            echo "Using prebuilt config from ${WORKSPACE_DIR}/pmbootstrap_v3.cfg"
           elif [ -f "${PMB_WORKDIR}/pmbootstrap_v3.cfg" ]; then
             cp "${PMB_WORKDIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
-            echo "Using prebuilt config from ${PMB_WORKDIR}/pmbootstrap_v3.cfg"
           else
             {
               printf '[General]\n'
@@ -145,9 +143,28 @@ jobs:
               printf 'pmaports = /workspace/gtaxlwifi-build/pmaports\n'
               printf 'channel = edge\n'
             } > ~/.config/pmbootstrap_v3.cfg
-            echo "Generated config file (no work path)"
           fi
-          # Config is ready - skip init entirely (build commands work with version file)
+
+          # Install expect and run non-interactive init with all params
+          sudo apt-get install -y -qq expect
+          expect -c '
+            set timeout 30
+            spawn pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init
+            expect {
+                "Work path" { send "/workspace/gtaxlwifi-build/pmbootstrap\r"; exp_continue }
+                "pmaports path" { send "/workspace/gtaxlwifi-build/pmaports\r"; exp_continue }
+                "Device" { send "samsung-gtaxlwifi\r"; exp_continue }
+                "Vendor" { send "samsung\r"; exp_continue }
+                "Kernel" { send "linux-samsung-gtaxlwifi\r"; exp_continue }
+                "UI" { send "plasma-desktop\r"; exp_continue }
+                "Channel" { send "edge\r"; exp_continue }
+                "systemd" { send "y\r"; exp_continue }
+                "no_fde" { send "y\r"; exp_continue }
+                "Save config" { exp_continue }
+                eof { exit 0 }
+                timeout { exit 1 }
+            }
+          '
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
