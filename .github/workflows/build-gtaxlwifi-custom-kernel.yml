@@ -105,25 +105,21 @@ jobs:
             "${PMAPORTS_REPO}" pmaports
 
       - name: Initialize pmbootstrap (non-interactive)
+        env:
+          PMBOOTSTRAP_WORK: ${{ env.PMB_WORKDIR }}
+          PMBOOTSTRAP_APKCACHE: ${{ env.PMB_APKCACHE }}
+          PMBOOTSTRAP_MIRROR: ${{ env.PMB_MIRROR }}
+          PMBOOTSTRAP_DEVICE: ${{ env.DEVICE }}
+          PMBOOTSTRAP_VENDOR: samsung
+          PMBOOTSTRAP_KERNEL: ${{ env.KERNEL_PACKAGE }}
+          PMBOOTSTRAP_NO_FDE: "true"
+          PMBOOTSTRAP_UI: kde-desktop
+          PMBOOTSTRAP_SYSTEMD: "true"
+          PMBOOTSTRAP_PMAPORTS: ${{ env.WORKSPACE_DIR }}/pmaports
         run: |
           cd "${WORKSPACE_DIR}"
-          # Write config file to work dir and use -c flag
-          # Use [DEFAULT] section and correct key names
-          {
-            printf '[DEFAULT]\n'
-            printf 'work = %s\n' "${PMB_WORKDIR}"
-            printf 'apkcache = %s\n' "${PMB_APKCACHE}"
-            printf 'mirror = %s\n' "${PMB_MIRROR}"
-            printf 'device = %s\n' "${DEVICE}"
-            printf 'vendor = samsung\n'
-            printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
-            printf 'no_fde = true\n'
-            printf 'ui = kde-desktop\n'
-            printf 'systemd = true\n'
-            printf 'pmaports = %s/pmaports\n' "${WORKSPACE_DIR}"
-          } > "${PMB_WORKDIR}/pmbootstrap.cfg"
-          # Use -c for config file, -w for workdir, -p for pmaports
-          pmbootstrap --details-to-stdout -c "${PMB_WORKDIR}/pmbootstrap.cfg" -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init
+          # Use environment variables for all config - no config file needed
+          pmbootstrap --details-to-stdout init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
