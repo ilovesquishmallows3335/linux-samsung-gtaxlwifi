@@ -107,18 +107,22 @@ jobs:
       - name: Initialize pmbootstrap (non-interactive)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Pass ALL required params directly to init command
-          pmbootstrap --details-to-stdout \
-            -w "${PMB_WORKDIR}" \
-            -p "${WORKSPACE_DIR}/pmaports" \
-            -y \
-            init \
-            --device="${DEVICE}" \
-            --vendor=samsung \
-            --kernel="${KERNEL_PACKAGE}" \
-            --no-fde \
-            --ui=kde-desktop \
-            --systemd
+          # Write config file with ALL settings, then minimal init
+          {
+            printf '[DEFAULT]\n'
+            printf 'work = %s\n' "${PMB_WORKDIR}"
+            printf 'apkcache = %s\n' "${PMB_APKCACHE}"
+            printf 'mirror = %s\n' "${PMB_MIRROR}"
+            printf 'device = %s\n' "${DEVICE}"
+            printf 'vendor = samsung\n'
+            printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
+            printf 'no_fde = true\n'
+            printf 'ui = kde-desktop\n'
+            printf 'systemd = true\n'
+            printf 'pmaports = %s/pmaports\n' "${WORKSPACE_DIR}"
+          } > "${PMB_WORKDIR}/pmbootstrap.cfg"
+          # Use config file + minimal flags
+          pmbootstrap --details-to-stdout -c "${PMB_WORKDIR}/pmbootstrap.cfg" -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -y init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
@@ -363,3 +367,4 @@ jobs:
           echo "  CONFIG_EFI_PARTITION=y"
           echo ""
           echo "These should be verified in the built kernel config."
+          
