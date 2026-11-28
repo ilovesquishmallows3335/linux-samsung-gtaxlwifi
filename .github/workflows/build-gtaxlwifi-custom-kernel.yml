@@ -122,7 +122,8 @@ jobs:
             printf 'ui = kde-desktop\n'
             printf 'systemd = true\n'
           } > ~/.config/pmbootstrap.cfg
-          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init --details-to-stdout
+          # Global flags BEFORE subcommand
+          pmbootstrap --details-to-stdout -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
