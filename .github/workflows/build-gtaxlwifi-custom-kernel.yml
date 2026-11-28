@@ -41,6 +41,7 @@ env:
   KERNEL_PACKAGE: linux-samsung-gtaxlwifi
   DEVICE_PACKAGE: device-samsung-gtaxlwifi
   PMAPORTS_REPO: https://gitlab.postmarketos.org/postmarketOS/pmaports.git
+  PMAPORTS_BRANCH: master
   WORKSPACE_DIR: /workspace/gtaxlwifi-build
   PMB_WORKDIR: /workspace/gtaxlwifi-build/pmbootstrap
   PMB_APKCACHE: /workspace/gtaxlwifi-build/apkcache
@@ -99,7 +100,8 @@ jobs:
       - name: Clone pmaports
         run: |
           cd "${WORKSPACE_DIR}"
-          git clone --branch "${{ inputs.pmaports_branch || env.PMAPORTS_BRANCH }}" --depth 1 \
+          PMAPORTS_BR="${{ inputs.pmaports_branch || env.PMAPORTS_BRANCH }}"
+          git clone --branch "${PMAPORTS_BR}" --depth 1 \
             "${PMAPORTS_REPO}" pmaports
 
       - name: Initialize pmbootstrap
