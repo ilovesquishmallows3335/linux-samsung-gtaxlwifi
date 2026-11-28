@@ -107,7 +107,8 @@ jobs:
       - name: Set up pmbootstrap config
         run: |
           cd "${WORKSPACE_DIR}"
-          # Clean work directory to avoid migration issues
+          # Force shutdown any running pmbootstrap and clean work dir
+          pmbootstrap -w "${PMB_WORKDIR}" shutdown 2>/dev/null || true
           sudo rm -rf "${PMB_WORKDIR}"
           mkdir -p "${PMB_WORKDIR}"
 
@@ -264,27 +265,27 @@ jobs:
       - name: Regenerate kernel checksums
         run: |
           cd "${WORKSPACE_DIR}"
-          sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout checksum "${KERNEL_PACKAGE}"
+          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" shutdown 2>/dev/null || true; sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout checksum "${KERNEL_PACKAGE}"
 
       - name: Build kernel package
         run: |
           cd "${WORKSPACE_DIR}"
-          sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout build --force "${KERNEL_PACKAGE}"
+          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" shutdown 2>/dev/null || true; sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout build --force "${KERNEL_PACKAGE}"
 
       - name: Build device package
         run: |
           cd "${WORKSPACE_DIR}"
-          sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout build --force "${DEVICE_PACKAGE}"
+          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" shutdown 2>/dev/null || true; sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout build --force "${DEVICE_PACKAGE}"
 
       - name: Build fb-refresher package
         run: |
           cd "${WORKSPACE_DIR}"
-          sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout build --force fb-refresher
+          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" shutdown 2>/dev/null || true; sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout build --force fb-refresher
 
       - name: Create installation image (recovery ZIP) with plasma-desktop + fb-refresher
         run: |
           cd "${WORKSPACE_DIR}"
-          sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout install \
+          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" shutdown 2>/dev/null || true; sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout install \
             --android-recovery-zip \
             --recovery-install-partition=system \
             --add fb-refresher
@@ -292,7 +293,7 @@ jobs:
       - name: Export build artifacts
         run: |
           cd "${WORKSPACE_DIR}"
-          sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout export
+          pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" shutdown 2>/dev/null || true; sudo rm -rf "${PMB_WORKDIR}" && mkdir -p "${PMB_WORKDIR}" && pmbootstrap -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" --details-to-stdout export
 
       - name: List build artifacts
         id: list-artifacts
