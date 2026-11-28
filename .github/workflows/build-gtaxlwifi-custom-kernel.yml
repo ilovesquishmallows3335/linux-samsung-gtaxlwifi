@@ -109,7 +109,7 @@ jobs:
         run: |
           cd "${WORKSPACE_DIR}"
           expect -c '
-            spawn pmbootstrap --details-to-stdout -w "'"${PMB_WORKDIR}"'" -p "'"${WORKSPACE_DIR}/pmaports"'" init --no-fde --device="'"${DEVICE}"'" --vendor=samsung --kernel="'"${KERNEL_PACKAGE}"'" --ui=kde-desktop --systemd
+            spawn pmbootstrap --details-to-stdout -w "'"${PMB_WORKDIR}"'" -p "'"${WORKSPACE_DIR}/pmaports"'" init
             expect {
                 "Work path" { send "'"${PMB_WORKDIR}"'\r"; exp_continue }
                 "pmaports" { send "'"${WORKSPACE_DIR}/pmaports"'\r"; exp_continue }
@@ -118,6 +118,7 @@ jobs:
                 "Kernel" { send "'"${KERNEL_PACKAGE}"'\r"; exp_continue }
                 "UI" { send "kde-desktop\r"; exp_continue }
                 "systemd" { send "y\r"; exp_continue }
+                "no_fde" { send "y\r"; exp_continue }
                 eof { exit 0 }
                 timeout { exit 1 }
             }
@@ -126,7 +127,12 @@ jobs:
       - name: Find kernel APKBUILD
         id: find-apkbuild
         run: |
-          APKBUILD_PATH=$(find "${WORKSPACE_DIR}/pmaports" -name "APKBUILD" -path "*${KERNEL_PACKAGE}*" | head -1)
+          # Search in main kernel package locations, not archived
+          APKBUILD_PATH=$(find "${WORKSPACE_DIR}/pmaports" -name "APKBUILD" -path "*/kernel/*${KERNEL_PACKAGE}*" | head -1)
+          if [ -z "${APKBUILD_PATH}" ]; then
+            # Fallback to any location
+            APKBUILD_PATH=$(find "${WORKSPACE_DIR}/pmaports" -name "APKBUILD" -path "*${KERNEL_PACKAGE}*" | head -1)
+          fi
           if [ -z "${APKBUILD_PATH}" ]; then
             echo "::error::Could not find APKBUILD for ${KERNEL_PACKAGE}"
             exit 1
@@ -139,6 +145,15 @@ jobs:
         run: |
           KERNEL_REPO="${{ inputs.kernel_repo }}"
           KERNEL_BRANCH="${{ inputs.kernel_branch }}"
+          # Use defaults if empty
+          if [ -z "${KERNEL_REPO}" ]; then
+            KERNEL_REPO="https://github.com/alessandro-fontana/linux-exynos7870"
+          fi
+          if [ -z "${KERNEL_BRANCH}" ]; then
+            KERNEL_BRANCH="gtaxlwifi/7.3"
+          fi
+          echo "Using kernel repo: ${KERNEL_REPO}"
+          echo "Using kernel branch: ${KERNEL_BRANCH}"
           LATEST_COMMIT=$(git ls-remote "${KERNEL_REPO}" "refs/heads/${KERNEL_BRANCH}" | cut -f1)
           if [ -z "${LATEST_COMMIT}" ]; then
             echo "::error::Could not fetch latest commit from ${KERNEL_REPO}#${KERNEL_BRANCH}"
@@ -151,6 +166,9 @@ jobs:
         id: kernel-version
         run: |
           BRANCH="${{ inputs.kernel_branch }}"
+          if [ -z "${BRANCH}" ]; then
+            BRANCH="gtaxlwifi/7.3"
+          fi
           if [[ "${BRANCH}" =~ gtaxlwifi/([0-9]+\.[0-9]+) ]]; then
             VERSION="${BASH_REMATCH[1]}.0"
           else
@@ -171,6 +189,15 @@ jobs:
           LATEST_COMMIT: ${{ steps.kernel-commit.outputs.commit }}
           PKGVER: ${{ steps.kernel-version.outputs.version }}
         run: |
+          # Set defaults if empty
+          if [ -z "${CUSTOM_KERNEL_REPO}" ]; then
+            CUSTOM_KERNEL_REPO="https://github.com/alessandro-fontana/linux-exynos7870"
+          fi
+          if [ -z "${CUSTOM_KERNEL_BRANCH}" ]; then
+            CUSTOM_KERNEL_BRANCH="gtaxlwifi/7.3"
+          fi
+          echo "Using kernel repo: ${CUSTOM_KERNEL_REPO}"
+          echo "Using kernel branch: ${CUSTOM_KERNEL_BRANCH}"
           # Build APKBUILD using printf to avoid ${} parsing issues
           {
             printf '# Maintainer: GitHub Actions build for gtaxlwifi with custom kernel\n'
