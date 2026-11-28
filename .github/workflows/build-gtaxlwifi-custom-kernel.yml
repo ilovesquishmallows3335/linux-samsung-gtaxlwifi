@@ -71,22 +71,22 @@ jobs:
           sudo mkdir -p "${WORKSPACE_DIR}" "${PMB_WORKDIR}" "${PMB_APKCACHE}"
           sudo chown -R runner:runner "${WORKSPACE_DIR}"
 
-      - name: Install dependencies
+      - name: Install dependencies (Ubuntu 26.04 compatible)
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             git \
             make \
             gcc \
-            aarch64-linux-gnu-gcc \
+            gcc-aarch64-linux-gnu \
             device-tree-compiler \
             cpio \
             gzip \
             xz-utils \
-            android-tools-mkbootimg \
+            mkbootimg \
             python3 \
             python3-pip \
-            qemu-user-static \
+            qemu-user-binfmt \
             binfmt-support \
             curl \
             jq
