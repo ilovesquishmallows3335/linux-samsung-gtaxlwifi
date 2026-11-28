@@ -142,13 +142,13 @@ jobs:
           # Install expect and run non-interactive init with all params
           sudo apt-get install -y -qq expect
 
-          # Run non-interactive init with expect - let pmbootstrap manage pmaports completely
+          # Run non-interactive init with expect - let pmbootstrap manage pmaports
           expect -c '
             set timeout 60
             spawn pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init
             expect {
                 "Work path" { send "/workspace/gtaxlwifi-build/pmbootstrap\r"; exp_continue }
-                "pmaports path" { send "\r"; exp_continue }
+                "pmaports path" { send "/workspace/gtaxlwifi-build/pmbootstrap/pmaports\r"; exp_continue }
                 "Device" { send "samsung-gtaxlwifi\r"; exp_continue }
                 "Vendor" { send "samsung\r"; exp_continue }
                 "Kernel" { send "linux-samsung-gtaxlwifi\r"; exp_continue }
