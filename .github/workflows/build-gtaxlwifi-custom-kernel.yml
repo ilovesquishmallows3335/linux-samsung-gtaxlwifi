@@ -1,442 +1,434 @@
-  name: Build postmarketOS for gtaxlwifi (Custom Kernel)
-  
-  on:
-    workflow_dispatch:
-      inputs:
-        kernel_branch:
-          description: 'Custom kernel branch to build'
-          required: false
-          default: 'gtaxlwifi/7.3'
-          type: choice
-          options:
-            - gtaxlwifi/7.3
-            - gtaxlwifi/7.2
-            - master
-        kernel_repo:
-          description: 'Custom kernel repository'
-          required: false
-          default: 'https://github.com/alessandro-fontana/linux-exynos7870'
-          type: string
-        pmaports_branch:
-          description: 'pmaports branch to use'
-          required: false
-          default: 'main'
-          type: string
-        upload_artifacts:
-          description: 'Upload build artifacts as release assets'
-          required: false
-          default: true
-          type: boolean
-  
-    schedule:
-      - cron: '0 2 * * 0'
-  
-    push:
-      branches: [main]
-      paths:
-        - '.github/workflows/build-gtaxlwifi-custom-kernel.yml'
-  
-  env:
-    DEVICE: samsung-gtaxlwifi
-    KERNEL_PACKAGE: linux-samsung-gtaxlwifi
-    DEVICE_PACKAGE: device-samsung-gtaxlwifi
-    PMAPORTS_REPO: https://gitlab.postmarketos.org/postmarketOS/pmaports.git
-    PMAPORTS_BRANCH: main
-    WORKSPACE_DIR: /workspace/gtaxlwifi-build
-    PMB_WORKDIR: /workspace/gtaxlwifi-build/pmbootstrap
-    PMB_APKCACHE: /workspace/gtaxlwifi-build/apkcache
-    PMB_MIRROR: http://mirror.postmarketos.org
-  
-  jobs:
-    build:
-      name: Build postmarketOS Image
-      runs-on: ubuntu-latest
-      timeout-minutes: 180
-      permissions:
-        contents: read
-        packages: write
-        actions: read
-        id-token: write
-  
-      steps:
-        - name: Checkout workflow repository
-          uses: actions/checkout@v4
-          with:
-            fetch-depth: 0
-  
-        - name: Set up build environment
-          run: |
-            echo "WORKSPACE_DIR=${WORKSPACE_DIR}" >> $GITHUB_ENV
-            echo "PMB_WORKDIR=${PMB_WORKDIR}" >> $GITHUB_ENV
-            echo "PMB_APKCACHE=${PMB_APKCACHE}" >> $GITHUB_ENV
-            sudo mkdir -p "${WORKSPACE_DIR}" "${PMB_WORKDIR}" "${PMB_APKCACHE}"
-            sudo chown -R runner:runner "${WORKSPACE_DIR}"
-  
-        - name: Copy pmbootstrap config to workspace
-          run: |
-            # Copy config from GitHub workspace (where repo is checked out) to build workspace
-            if [ -f "${GITHUB_WORKSPACE}/pmbootstrap_v3.cfg" ]; then
-              cp "${GITHUB_WORKSPACE}/pmbootstrap_v3.cfg" "${WORKSPACE_DIR}/pmbootstrap_v3.cfg"
-              echo "Copied pmbootstrap_v3.cfg to workspace"
-            elif [ -f "${GITHUB_WORKSPACE}/.github/workflows/pmbootstrap_v3.cfg" ]; then
-              cp "${GITHUB_WORKSPACE}/.github/workflows/pmbootstrap_v3.cfg" "${WORKSPACE_DIR}/pmbootstrap_v3.cfg"
-              echo "Copied pmbootstrap_v3.cfg from workflows dir to workspace"
-            fi
-  
-        - name: Install dependencies (Ubuntu 26.04 compatible)
-          run: |
-            sudo apt-get update
-            sudo apt-get install -y \
-              git \
-              make \
-              gcc \
-              gcc-aarch64-linux-gnu \
-              g++-aarch64-linux-gnu \
-              binutils-aarch64-linux-gnu \
-              device-tree-compiler \
-              cpio \
-              gzip \
-              xz-utils \
-              mkbootimg \
-              python3 \
-              python3-pip \
-              qemu-user-binfmt \
-              binfmt-support \
-              curl \
-              jq
-  
-        - name: Clone pmbootstrap (latest from git)
-          run: |
-            git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git /tmp/pmbootstrap
-            sudo pip3 install --break-system-packages /tmp/pmbootstrap
-  
-        - name: Initialize pmbootstrap (with expect for non-interactive init)
-          run: |
-            cd "${WORKSPACE_DIR}"
-            # Clean all possible pmbootstrap directories
-            pmbootstrap shutdown 2>/dev/null || true
-            sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true
-            mkdir -p /workspace/gtaxlwifi-build/pmbootstrap
-  
-            # Set up config file - let pmbootstrap manage pmaports completely (no pmaports path in config)
-            mkdir -p ~/.config
-            if [ -f "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ]; then
-              cp "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
-            elif [ -f "${PMB_WORKDIR}/pmbootstrap_v3.cfg" ]; then
-              cp "${PMB_WORKDIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
-            else
-              {
-                printf '[General]\n'
-                printf 'apkcache = /workspace/gtaxlwifi-build/apkcache\n'
-                printf 'mirror = http://mirror.postmarketos.org\n'
-                printf 'device = samsung-gtaxlwifi\n'
-                printf 'vendor = samsung\n'
-                printf 'kernel = linux-samsung-gtaxlwifi\n'
-                printf 'no_fde = true\n'
-                printf 'ui = plasma-desktop\n'
-                printf 'systemd = true\n'
-                printf 'channel = edge\n'
-              } > ~/.config/pmbootstrap_v3.cfg
-            fi
-  
-            # Install expect and run non-interactive init with all params
-            sudo apt-get install -y -qq expect
-  
-            # Run non-interactive init with expect - let pmbootstrap manage pmaports
-            expect -c '
-              set timeout 60
-              spawn pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init
-              expect {
-                  "Work path" { send "\r"; exp_continue }
-                  "pmaports path" { send "\r"; exp_continue }
-                  "Device" { send "samsung-gtaxlwifi\r"; exp_continue }
-                  "Vendor" { send "samsung\r"; exp_continue }
-                  "Kernel" { send "linux-samsung-gtaxlwifi\r"; exp_continue }
-                  "UI" { send "plasma-desktop\r"; exp_continue }
-                  "Channel" { send "edge\r"; exp_continue }
-                  "systemd" { send "y\r"; exp_continue }
-                  "no_fde" { send "y\r"; exp_continue }
-                  "Save config" { exp_continue }
-                  eof { exit 0 }
-                  timeout { exit 1 }
-              }
-            '
-  
-        
-        - name: Find kernel APKBUILD
-          id: find-apkbuild
-          run: |
-            # Wait for pmaports to be cloned (init should have done this)
-            ls -la /workspace/gtaxlwifi-build/pmbootstrap/pmaports/ 2>/dev/null || echo "pmaports not yet cloned"
-            # Search in main kernel package locations (pmbootstrap clones pmaports to work dir)
-            APKBUILD_PATH=$(find "/workspace/gtaxlwifi-build/pmbootstrap/pmaports" -name "APKBUILD" -path "*/kernel/*${KERNEL_PACKAGE}*" | head -1)
-            if [ -z "${APKBUILD_PATH}" ]; then
-              # Fallback to any location
-              APKBUILD_PATH=$(find "/workspace/gtaxlwifi-build/pmbootstrap/pmaports" -name "APKBUILD" -path "*${KERNEL_PACKAGE}*" | head -1)
-            fi
-            if [ -z "${APKBUILD_PATH}" ]; then
-              echo "::error::Could not find APKBUILD for ${KERNEL_PACKAGE}"
-              exit 1
-            fi
-            echo "apkbuild_path=${APKBUILD_PATH}" >> $GITHUB_OUTPUT
-            echo "Found APKBUILD at: ${APKBUILD_PATH}"
-  
-        - name: Fetch latest commit from custom kernel
-          id: kernel-commit
-          run: |
-            KERNEL_REPO="${{ inputs.kernel_repo }}"
-            KERNEL_BRANCH="${{ inputs.kernel_branch }}"
-            # Use defaults if empty
-            if [ -z "${KERNEL_REPO}" ]; then
-              KERNEL_REPO="https://github.com/alessandro-fontana/linux-exynos7870"
-            fi
-            if [ -z "${KERNEL_BRANCH}" ]; then
-              KERNEL_BRANCH="gtaxlwifi/7.3"
-            fi
-            echo "Using kernel repo: ${KERNEL_REPO}"
-            echo "Using kernel branch: ${KERNEL_BRANCH}"
-            LATEST_COMMIT=$(git ls-remote "${KERNEL_REPO}" "refs/heads/${KERNEL_BRANCH}" | cut -f1)
-            if [ -z "${LATEST_COMMIT}" ]; then
-              echo "::error::Could not fetch latest commit from ${KERNEL_REPO}#${KERNEL_BRANCH}"
-              exit 1
-            fi
-            echo "commit=${LATEST_COMMIT}" >> $GITHUB_OUTPUT
-            echo "Latest commit: ${LATEST_COMMIT}"
-  
-        - name: Determine kernel version from branch
-          id: kernel-version
-          run: |
-            BRANCH="${{ inputs.kernel_branch }}"
-            if [ -z "${BRANCH}" ]; then
-              BRANCH="gtaxlwifi/7.3"
-            fi
-            if [[ "${BRANCH}" =~ gtaxlwifi/([0-9]+\.[0-9]+) ]]; then
-              VERSION="${BASH_REMATCH[1]}.0"
-            else
-              VERSION="7.3.0"
-            fi
-            echo "version=${VERSION}" >> $GITHUB_OUTPUT
-            echo "Kernel version: ${VERSION}"
-  
-        - name: Backup original APKBUILD
-          run: |
-            cp "${{ steps.find-apkbuild.outputs.apkbuild_path }}" "${{ steps.find-apkbuild.outputs.apkbuild_path }}.bak"
-  
-        - name: Generate custom kernel APKBUILD
-          env:
-            APKBUILD_PATH: ${{ steps.find-apkbuild.outputs.apkbuild_path }}
-            CUSTOM_KERNEL_REPO: ${{ inputs.kernel_repo }}
-            CUSTOM_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
-            LATEST_COMMIT: ${{ steps.kernel-commit.outputs.commit }}
-            PKGVER: ${{ steps.kernel-version.outputs.version }}
-          run: |
-            # Set defaults if empty
-            if [ -z "${CUSTOM_KERNEL_REPO}" ]; then
-              CUSTOM_KERNEL_REPO="https://github.com/alessandro-fontana/linux-exynos7870"
-            fi
-            if [ -z "${CUSTOM_KERNEL_BRANCH}" ]; then
-              CUSTOM_KERNEL_BRANCH="gtaxlwifi/7.3"
-            fi
-            echo "Using kernel repo: ${CUSTOM_KERNEL_REPO}"
-            echo "Using kernel branch: ${CUSTOM_KERNEL_BRANCH}"
-            # Build APKBUILD using printf - use branch-based source (avoid #commit= forbidden chars)
-            SOURCE="git+${CUSTOM_KERNEL_REPO}#branch=${CUSTOM_KERNEL_BRANCH}"
+name: Build postmarketOS for gtaxlwifi (Custom Kernel)
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_branch:
+        description: 'Custom kernel branch to build'
+        required: false
+        default: 'gtaxlwifi/7.3'
+        type: choice
+        options:
+          - gtaxlwifi/7.3
+          - gtaxlwifi/7.2
+          - master
+      kernel_repo:
+        description: 'Custom kernel repository'
+        required: false
+        default: 'https://github.com/alessandro-fontana/linux-exynos7870'
+        type: string
+      pmaports_branch:
+        description: 'pmaports branch to use'
+        required: false
+        default: 'main'
+        type: string
+      upload_artifacts:
+        description: 'Upload build artifacts as release assets'
+        required: false
+        default: true
+        type: boolean
+
+  schedule:
+    - cron: '0 2 * * 0'
+
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-gtaxlwifi-custom-kernel.yml'
+
+env:
+  DEVICE: samsung-gtaxlwifi
+  KERNEL_PACKAGE: linux-samsung-gtaxlwifi
+  DEVICE_PACKAGE: device-samsung-gtaxlwifi
+  PMAPORTS_REPO: https://gitlab.postmarketos.org/postmarketOS/pmaports.git
+  PMAPORTS_BRANCH: main
+  WORKSPACE_DIR: /workspace/gtaxlwifi-build
+  PMB_WORKDIR: /workspace/gtaxlwifi-build/pmbootstrap
+  PMB_APKCACHE: /workspace/gtaxlwifi-build/apkcache
+  PMB_MIRROR: http://mirror.postmarketos.org
+
+jobs:
+  build:
+    name: Build postmarketOS Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+      id-token: write
+
+    steps:
+      - name: Checkout workflow repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up build environment
+        run: |
+          echo "WORKSPACE_DIR=${WORKSPACE_DIR}" >> $GITHUB_ENV
+          echo "PMB_WORKDIR=${PMB_WORKDIR}" >> $GITHUB_ENV
+          echo "PMB_APKCACHE=${PMB_APKCACHE}" >> $GITHUB_ENV
+          sudo mkdir -p "${WORKSPACE_DIR}" "${PMB_WORKDIR}" "${PMB_APKCACHE}"
+          sudo chown -R runner:runner "${WORKSPACE_DIR}"
+
+      - name: Copy pmbootstrap config to workspace
+        run: |
+          # Copy config from GitHub workspace (where repo is checked out) to build workspace
+          if [ -f "${GITHUB_WORKSPACE}/pmbootstrap_v3.cfg" ]; then
+            cp "${GITHUB_WORKSPACE}/pmbootstrap_v3.cfg" "${WORKSPACE_DIR}/pmbootstrap_v3.cfg"
+            echo "Copied pmbootstrap_v3.cfg to workspace"
+          elif [ -f "${GITHUB_WORKSPACE}/.github/workflows/pmbootstrap_v3.cfg" ]; then
+            cp "${GITHUB_WORKSPACE}/.github/workflows/pmbootstrap_v3.cfg" "${WORKSPACE_DIR}/pmbootstrap_v3.cfg"
+            echo "Copied pmbootstrap_v3.cfg from workflows dir to workspace"
+          fi
+
+      - name: Install dependencies (Ubuntu 26.04 compatible)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            git \
+            make \
+            gcc \
+            gcc-aarch64-linux-gnu \
+            g++-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu \
+            device-tree-compiler \
+            cpio \
+            gzip \
+            xz-utils \
+            mkbootimg \
+            python3 \
+            python3-pip \
+            qemu-user-binfmt \
+            binfmt-support \
+            curl \
+            jq
+
+      - name: Clone pmbootstrap (latest from git)
+        run: |
+          git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git /tmp/pmbootstrap
+          sudo pip3 install --break-system-packages /tmp/pmbootstrap
+
+      - name: Initialize pmbootstrap (with expect for non-interactive init)
+        run: |
+          cd "${WORKSPACE_DIR}"
+          # Clean all possible pmbootstrap directories
+          pmbootstrap shutdown 2>/dev/null || true
+          sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true
+          mkdir -p /workspace/gtaxlwifi-build/pmbootstrap
+
+          # Set up config file - NO pmaports path (let pmbootstrap use default work/pmaports)
+          mkdir -p ~/.config
+          if [ -f "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ]; then
+            cp "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
+          elif [ -f "${PMB_WORKDIR}/pmbootstrap_v3.cfg" ]; then
+            cp "${PMB_WORKDIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
+          else
             {
-              printf '# Maintainer: GitHub Actions build for gtaxlwifi with custom kernel\n'
-              printf 'pkgname=linux-samsung-gtaxlwifi\n'
-              printf 'pkgver=%s\n' "${PKGVER}"
-              printf 'pkgrel=0\n'
-              printf 'pkgdesc="Linux kernel for Samsung Galaxy Tab A 7.0 (2016) - Exynos 7870 (custom: alessandro-fontana/linux-exynos7870)"\n'
-              printf 'url="https://github.com/alessandro-fontana/linux-exynos7870"\n'
-              printf 'arch="aarch64"\n'
-              printf 'license="GPL-2.0-only"\n'
-              printf 'depends=""\n'
-              printf 'makedepends="linux-headers dtc"\n'
-              printf 'options="!check !strip"\n'
-              printf 'source="%s"\n' "${SOURCE}"
-              printf 'subpackages="$pkgname-dev $pkgname-doc"\n'
-              printf '_commit="%s"\n' "${LATEST_COMMIT}"
-              printf '_config="gtaxlwifi_defconfig"\n\n'
-              printf 'build() {\n'
-              printf '    cd "${srcdir}/${pkgname}"\n'
-              printf '    for patch in ${source[@]}; do\n'
-              printf '        case $patch in\n'
-              printf '            *.patch)\n'
-              printf '                msg "Applying patch $patch"\n'
-              printf '                patch -p1 < "${srcdir}/${patch}"\n'
-              printf '                ;;\n'
-              printf '        esac\n'
-              printf '    done\n'
-              printf '    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- ${_config}\n'
-              printf '    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) Image.gz dtbs\n'
-              printf '}\n\n'
-              printf 'package() {\n'
-              printf '    cd "${srcdir}/${pkgname}"\n'
-              printf '    install -Dm644 arch/arm64/boot/Image.gz "${pkgdir}/boot/Image.gz"\n'
-              printf '    install -d "${pkgdir}/boot/dtbs"\n'
-              printf '    find arch/arm64/boot/dts -name "*.dtb" -exec install -m644 {} "${pkgdir}/boot/dtbs/" \;\n'
-              printf '    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- INSTALL_MOD_PATH="${pkgdir}" modules_install\n'
-              printf '    rm -f "${pkgdir}/lib/modules/$(make -s kernelrelease)/build"\n'
-              printf '    rm -f "${pkgdir}/lib/modules/$(make -s kernelrelease)/source"\n'
-              printf '}\n'
-            } > "${APKBUILD_PATH}"
-            echo "Generated custom APKBUILD with branch-based source"
-  
-        - name: Show APKBUILD diff
-          run: |
-            diff -u "${{ steps.find-apkbuild.outputs.apkbuild_path }}.bak" "${{ steps.find-apkbuild.outputs.apkbuild_path }}" || true
-  
-        - name: Regenerate kernel checksums (skip for git-sourced kernel)
-          run: |
-            cd "${WORKSPACE_DIR}"
-            # Skip checksum for git-sourced kernel (commit hash IS the integrity check)
-            echo "Skipping checksum for git-sourced kernel package (commit hash is integrity check)"
-  
-        - name: Build kernel package
-          run: |
-            cd "${WORKSPACE_DIR}"
-            cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-            pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force "${KERNEL_PACKAGE}"
-  
-        - name: Build device package
-          run: |
-            cd "${WORKSPACE_DIR}"
-            cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-            pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force "${DEVICE_PACKAGE}"
-  
-        - name: Build fb-refresher package
-          run: |
-            cd "${WORKSPACE_DIR}"
-            cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-            pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force fb-refresher
-  
-        - name: Create installation image (recovery ZIP) with plasma-desktop + fb-refresher
-          run: |
-            cd "${WORKSPACE_DIR}"
-            cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-            pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout install \
-              --android-recovery-zip \
-              --recovery-install-partition=system \
-              --add fb-refresher
-  
-        - name: Export build artifacts
-          run: |
-            cd "${WORKSPACE_DIR}"
-            cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-            pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout export
-  
-        - name: List build artifacts
-          id: list-artifacts
-          run: |
-            ARTIFACT_DIR="${PMB_WORKDIR}/cache/export"
-            echo "Artifacts in ${ARTIFACT_DIR}:"
-            ls -la "${ARTIFACT_DIR}"
-            BOOT_IMG=$(find "${ARTIFACT_DIR}" -name "boot.img" | head -1)
-            RECOVERY_ZIP=$(find "${ARTIFACT_DIR}" -name "*recovery*.zip" | head -1)
-            ROOTFS=$(find "${ARTIFACT_DIR}" -name "rootfs.tar.gz" | head -1)
-            echo "boot_img=${BOOT_IMG}" >> $GITHUB_OUTPUT
-            echo "recovery_zip=${RECOVERY_ZIP}" >> $GITHUB_OUTPUT
-            echo "rootfs=${ROOTFS}" >> $GITHUB_OUTPUT
-            echo "artifact_dir=${ARTIFACT_DIR}" >> $GITHUB_OUTPUT
-  
-        - name: Verify artifacts
-          run: |
-            echo "Verifying artifacts..."
-            file "${{ steps.list-artifacts.outputs.boot_img }}"
-            unzip -l "${{ steps.list-artifacts.outputs.recovery_zip }}"
-            echo "Kernel version in boot image:"
-            strings "${{ steps.list-artifacts.outputs.boot_img }}" | grep -i "linux version" | head -1
-  
-        - name: Upload artifacts
-          uses: actions/upload-artifact@v4
-          with:
-            name: postmarketos-gtaxlwifi-${{ inputs.kernel_branch }}-${{ github.run_number }}
-            path: |
-              ${{ steps.list-artifacts.outputs.artifact_dir }}/boot.img
-              ${{ steps.list-artifacts.outputs.artifact_dir }}/*recovery*.zip
-              ${{ steps.list-artifacts.outputs.artifact_dir }}/rootfs.tar.gz
-              ${{ steps.list-artifacts.outputs.artifact_dir }}/*.apk
-            retention-days: 30
-  
-        - name: Create release
-          if: ${{ inputs.upload_artifacts && github.event_name == 'workflow_dispatch' }}
-          uses: softprops/action-gh-release@v2
-          with:
-            tag_name: gtaxlwifi-${{ inputs.kernel_branch }}-${{ github.run_number }}
-            name: "postmarketOS gtaxlwifi - ${{ inputs.kernel_branch }} - Build #${{ github.run_number }}"
-            body: |
-              ## postmarketOS for Samsung Galaxy Tab A 7.0 (gtaxlwifi)
-  
-              Built with custom kernel from **${{ inputs.kernel_repo }}** branch **${{ inputs.kernel_branch }}**
-  
-              ### Kernel Details
-              - **Source**: ${{ inputs.kernel_repo }}
-              - **Branch**: ${{ inputs.kernel_branch }}
-              - **Commit**: ${{ steps.kernel-commit.outputs.commit }}
-              - **Version**: ${{ steps.kernel-version.outputs.version }}
-  
-              ### Artifacts
-              - `boot.img` - Kernel + DTB for fastboot flash
-              - `*recovery*.zip` - **Flashable via TWRP (recommended)**
-              - `rootfs.tar.gz` - Root filesystem
-              - `*.apk` - Built packages
-  
-              ### Flashing Instructions
-  
-              **Via TWRP (Recommended):**
-              1. Boot device into TWRP recovery
-              2. Copy the recovery ZIP to device storage
-              3. In TWRP: Install → Select ZIP → Swipe to flash
-              4. Reboot
-  
-              **Via Fastboot:**
-              ```bash
-              fastboot flash boot boot.img
-              ```
-  
-              ### Build Info
-              - **Workflow**: ${{ github.workflow }}
-              - **Run**: ${{ github.run_number }}
-              - **Commit**: ${{ github.sha }}
-              - **Date**: ${{ github.event.head_commit.timestamp || 'manual trigger' }}
-            draft: false
-            prerelease: true
-            files: |
-              ${{ steps.list-artifacts.outputs.artifact_dir }}/boot.img
-              ${{ steps.list-artifacts.outputs.artifact_dir }}/*recovery*.zip
-              ${{ steps.list-artifacts.outputs.artifact_dir }}/rootfs.tar.gz
-              ${{ steps.list-artifacts.outputs.artifact_dir }}/*.apk
-          env:
-            GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  
-        - name: Cleanup workspace
-          if: always()
-          run: |
-            rm -rf "${PMB_WORKDIR}/cache/aps" || true
-            rm -rf "${PMB_WORKDIR}/cache/build" || true
-            echo "Cleanup complete"
-  
-    verify-config:
-      name: Verify Kernel Config
-      runs-on: ubuntu-latest
-      timeout-minutes: 30
-      needs: build
-      if: always()
-      steps:
-        - name: Checkout
-          uses: actions/checkout@v4
-  
-        - name: Verify kernel config options
-          run: |
-            echo "Required kernel config options for postmarketOS:"
-            echo "  CONFIG_CGROUPS=y"
-            echo "  CONFIG_NAMESPACES=y"
-            echo "  CONFIG_FHANDLE=y"
-            echo "  CONFIG_EFI_STUB=y"
-            echo "  CONFIG_DM_VERITY=y"
-            echo "  CONFIG_EROFS_FS=y"
-            echo "  CONFIG_BLK_DEV_LOOP=y"
-            echo "  CONFIG_USB_GADGET_NCM=y"
-            echo "  CONFIG_EFI_PARTITION=y"
-            echo ""
-            echo "These should be verified in the built kernel config."
+              printf '[General]\n'
+              printf 'apkcache = /workspace/gtaxlwifi-build/apkcache\n'
+              printf 'mirror = http://mirror.postmarketos.org\n'
+              printf 'device = samsung-gtaxlwifi\n'
+              printf 'vendor = samsung\n'
+              printf 'kernel = linux-samsung-gtaxlwifi\n'
+              printf 'no_fde = true\n'
+              printf 'ui = plasma-desktop\n'
+              printf 'systemd = true\n'
+              printf 'channel = edge\n'
+            } > ~/.config/pmbootstrap_v3.cfg
+          fi
+
+          # Run non-interactive init using heredoc with all answers
+          pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout init <<'EOF'
+/workspace/gtaxlwifi-build/pmbootstrap
+
+samsung-gtaxlwifi
+samsung
+linux-samsung-gtaxlwifi
+plasma-desktop
+edge
+y
+y
+n
+y
+EOF
+
+      - name: Find kernel APKBUILD
+        id: find-apkbuild
+        run: |
+          # Wait for pmaports to be cloned (init should have done this)
+          ls -la /workspace/gtaxlwifi-build/pmbootstrap/pmaports/ 2>/dev/null || echo "pmaports not yet cloned"
+          # Search in main kernel package locations (pmbootstrap clones pmaports to work dir)
+          APKBUILD_PATH=$(find "/workspace/gtaxlwifi-build/pmbootstrap/pmaports" -name "APKBUILD" -path "*/kernel/*${KERNEL_PACKAGE}*" | head -1)
+          if [ -z "${APKBUILD_PATH}" ]; then
+            # Fallback to any location
+            APKBUILD_PATH=$(find "/workspace/gtaxlwifi-build/pmbootstrap/pmaports" -name "APKBUILD" -path "*${KERNEL_PACKAGE}*" | head -1)
+          fi
+          if [ -z "${APKBUILD_PATH}" ]; then
+            echo "::error::Could not find APKBUILD for ${KERNEL_PACKAGE}"
+            exit 1
+          fi
+          echo "apkbuild_path=${APKBUILD_PATH}" >> $GITHUB_OUTPUT
+          echo "Found APKBUILD at: ${APKBUILD_PATH}"
+
+      - name: Fetch latest commit from custom kernel
+        id: kernel-commit
+        run: |
+          KERNEL_REPO="${{ inputs.kernel_repo }}"
+          KERNEL_BRANCH="${{ inputs.kernel_branch }}"
+          # Use defaults if empty
+          if [ -z "${KERNEL_REPO}" ]; then
+            KERNEL_REPO="https://github.com/alessandro-fontana/linux-exynos7870"
+          fi
+          if [ -z "${KERNEL_BRANCH}" ]; then
+            KERNEL_BRANCH="gtaxlwifi/7.3"
+          fi
+          echo "Using kernel repo: ${KERNEL_REPO}"
+          echo "Using kernel branch: ${KERNEL_BRANCH}"
+          LATEST_COMMIT=$(git ls-remote "${KERNEL_REPO}" "refs/heads/${KERNEL_BRANCH}" | cut -f1)
+          if [ -z "${LATEST_COMMIT}" ]; then
+            echo "::error::Could not fetch latest commit from ${KERNEL_REPO}#${KERNEL_BRANCH}"
+            exit 1
+          fi
+          echo "commit=${LATEST_COMMIT}" >> $GITHUB_OUTPUT
+          echo "Latest commit: ${LATEST_COMMIT}"
+
+      - name: Determine kernel version from branch
+        id: kernel-version
+        run: |
+          BRANCH="${{ inputs.kernel_branch }}"
+          if [ -z "${BRANCH}" ]; then
+            BRANCH="gtaxlwifi/7.3"
+          fi
+          if [[ "${BRANCH}" =~ gtaxlwifi/([0-9]+\.[0-9]+) ]]; then
+            VERSION="${BASH_REMATCH[1]}.0"
+          else
+            VERSION="7.3.0"
+          fi
+          echo "version=${VERSION}" >> $GITHUB_OUTPUT
+          echo "Kernel version: ${VERSION}"
+
+      - name: Backup original APKBUILD
+        run: |
+          cp "${{ steps.find-apkbuild.outputs.apkbuild_path }}" "${{ steps.find-apkbuild.outputs.apkbuild_path }}.bak"
+
+      - name: Generate custom kernel APKBUILD
+        env:
+          APKBUILD_PATH: ${{ steps.find-apkbuild.outputs.apkbuild_path }}
+          CUSTOM_KERNEL_REPO: ${{ inputs.kernel_repo }}
+          CUSTOM_KERNEL_BRANCH: ${{ inputs.kernel_branch }}
+          LATEST_COMMIT: ${{ steps.kernel-commit.outputs.commit }}
+          PKGVER: ${{ steps.kernel-version.outputs.version }}
+        run: |
+          # Set defaults if empty
+          if [ -z "${CUSTOM_KERNEL_REPO}" ]; then
+            CUSTOM_KERNEL_REPO="https://github.com/alessandro-fontana/linux-exynos7870"
+          fi
+          if [ -z "${CUSTOM_KERNEL_BRANCH}" ]; then
+            CUSTOM_KERNEL_BRANCH="gtaxlwifi/7.3"
+          fi
+          echo "Using kernel repo: ${CUSTOM_KERNEL_REPO}"
+          echo "Using kernel branch: ${CUSTOM_KERNEL_BRANCH}"
+          # Build APKBUILD using printf to avoid ${} parsing issues
+          # Use branch-based source to avoid forbidden chars in commit hash
+          SOURCE="git+${CUSTOM_KERNEL_REPO}#branch=${CUSTOM_KERNEL_BRANCH}"
+          {
+            printf '# Maintainer: GitHub Actions build for gtaxlwifi with custom kernel\n'
+            printf 'pkgname=linux-samsung-gtaxlwifi\n'
+            printf 'pkgver=%s\n' "${PKGVER}"
+            printf 'pkgrel=0\n'
+            printf 'pkgdesc="Linux kernel for Samsung Galaxy Tab A 7.0 (2016) - Exynos 7870 (custom: alessandro-fontana/linux-exynos7870)"\n'
+            printf 'url="https://github.com/alessandro-fontana/linux-exynos7870"\n'
+            printf 'arch="aarch64"\n'
+            printf 'license="GPL-2.0-only"\n'
+            printf 'depends=""\n'
+            printf 'makedepends="linux-headers dtc"\n'
+            printf 'options="!check !strip"\n'
+            printf 'source="%s"\n' "${SOURCE}"
+            printf 'subpackages="$pkgname-dev $pkgname-doc"\n'
+            printf '_commit="%s"\n' "${LATEST_COMMIT}"
+            printf '_config="gtaxlwifi_defconfig"\n\n'
+            printf 'build() {\n'
+            printf '    cd "${srcdir}/${pkgname}"\n'
+            printf '    for patch in ${source[@]}; do\n'
+            printf '        case $patch in\n'
+            printf '            *.patch)\n'
+            printf '                msg "Applying patch $patch"\n'
+            printf '                patch -p1 < "${srcdir}/${patch}"\n'
+            printf '                ;;\n'
+            printf '        esac\n'
+            printf '    done\n'
+            printf '    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- ${_config}\n'
+            printf '    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) Image.gz dtbs\n'
+            printf '}\n\n'
+            printf 'package() {\n'
+            printf '    cd "${srcdir}/${pkgname}"\n'
+            printf '    install -Dm644 arch/arm64/boot/Image.gz "${pkgdir}/boot/Image.gz"\n'
+            printf '    install -d "${pkgdir}/boot/dtbs"\n'
+            printf '    find arch/arm64/boot/dts -name "*.dtb" -exec install -m644 {} "${pkgdir}/boot/dtbs/" \\;\n'
+            printf '    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- INSTALL_MOD_PATH="${pkgdir}" modules_install\n'
+            printf '    rm -f "${pkgdir}/lib/modules/$(make -s kernelrelease)/build"\n'
+            printf '    rm -f "${pkgdir}/lib/modules/$(make -s kernelrelease)/source"\n'
+            printf '}\n'
+          } > "${APKBUILD_PATH}"
+          echo "Generated custom APKBUILD with branch-based source"
+
+      - name: Show APKBUILD diff
+        run: |
+          diff -u "${{ steps.find-apkbuild.outputs.apkbuild_path }}.bak" "${{ steps.find-apkbuild.outputs.apkbuild_path }}" || true
+
+      - name: Regenerate kernel checksums (skip for git-sourced kernel)
+        run: |
+          cd "${WORKSPACE_DIR}"
+          # Skip checksum for git-sourced kernel (commit hash IS the integrity check)
+          echo "Skipping checksum for git-sourced kernel package (commit hash is integrity check)"
+
+      - name: Build kernel package
+        run: |
+          cd "${WORKSPACE_DIR}"
+          cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force "${KERNEL_PACKAGE}"
+
+      - name: Build device package
+        run: |
+          cd "${WORKSPACE_DIR}"
+          cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force "${DEVICE_PACKAGE}"
+
+      - name: Build fb-refresher package
+        run: |
+          cd "${WORKSPACE_DIR}"
+          cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout build --force fb-refresher
+
+      - name: Create installation image (recovery ZIP) with plasma-desktop + fb-refresher
+        run: |
+          cd "${WORKSPACE_DIR}"
+          cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout install \
+            --android-recovery-zip \
+            --recovery-install-partition=system \
+            --add fb-refresher
+
+      - name: Export build artifacts
+        run: |
+          cd "${WORKSPACE_DIR}"
+          cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
+          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout export
+
+      - name: List build artifacts
+        id: list-artifacts
+        run: |
+          ARTIFACT_DIR="${PMB_WORKDIR}/cache/export"
+          echo "Artifacts in ${ARTIFACT_DIR}:"
+          ls -la "${ARTIFACT_DIR}"
+          BOOT_IMG=$(find "${ARTIFACT_DIR}" -name "boot.img" | head -1)
+          RECOVERY_ZIP=$(find "${ARTIFACT_DIR}" -name "*recovery*.zip" | head -1)
+          ROOTFS=$(find "${ARTIFACT_DIR}" -name "rootfs.tar.gz" | head -1)
+          echo "boot_img=${BOOT_IMG}" >> $GITHUB_OUTPUT
+          echo "recovery_zip=${RECOVERY_ZIP}" >> $GITHUB_OUTPUT
+          echo "rootfs=${ROOTFS}" >> $GITHUB_OUTPUT
+          echo "artifact_dir=${ARTIFACT_DIR}" >> $GITHUB_OUTPUT
+
+      - name: Verify artifacts
+        run: |
+          echo "Verifying artifacts..."
+          file "${{ steps.list-artifacts.outputs.boot_img }}"
+          unzip -l "${{ steps.list-artifacts.outputs.recovery_zip }}"
+          echo "Kernel version in boot image:"
+          strings "${{ steps.list-artifacts.outputs.boot_img }}" | grep -i "linux version" | head -1
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: postmarketos-gtaxlwifi-${{ inputs.kernel_branch }}-${{ github.run_number }}
+          path: |
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/boot.img
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/*recovery*.zip
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/rootfs.tar.gz
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/*.apk
+          retention-days: 30
+
+      - name: Create release
+        if: ${{ inputs.upload_artifacts && github.event_name == 'workflow_dispatch' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: gtaxlwifi-${{ inputs.kernel_branch }}-${{ github.run_number }}
+          name: "postmarketOS gtaxlwifi - ${{ inputs.kernel_branch }} - Build #${{ github.run_number }}"
+          body: |
+            ## postmarketOS for Samsung Galaxy Tab A 7.0 (gtaxlwifi)
+
+            Built with custom kernel from **${{ inputs.kernel_repo }}** branch **${{ inputs.kernel_branch }}**
+
+            ### Kernel Details
+            - **Source**: ${{ inputs.kernel_repo }}
+            - **Branch**: ${{ inputs.kernel_branch }}
+            - **Commit**: ${{ steps.kernel-commit.outputs.commit }}
+            - **Version**: ${{ steps.kernel-version.outputs.version }}
+
+            ### Artifacts
+            - `boot.img` - Kernel + DTB for fastboot flash
+            - `*recovery*.zip` - **Flashable via TWRP (recommended)**
+            - `rootfs.tar.gz` - Root filesystem
+            - `*.apk` - Built packages
+
+            ### Flashing Instructions
+
+            **Via TWRP (Recommended):**
+            1. Boot device into TWRP recovery
+            2. Copy the recovery ZIP to device storage
+            3. In TWRP: Install → Select ZIP → Swipe to flash
+            4. Reboot
+
+            **Via Fastboot:**
+            ```bash
+            fastboot flash boot boot.img
+            ```
+
+            ### Build Info
+            - **Workflow**: ${{ github.workflow }}
+            - **Run**: ${{ github.run_number }}
+            - **Commit**: ${{ github.sha }}
+            - **Date**: ${{ github.event.head_commit.timestamp || 'manual trigger' }}
+          draft: false
+          prerelease: true
+          files: |
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/boot.img
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/*recovery*.zip
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/rootfs.tar.gz
+            ${{ steps.list-artifacts.outputs.artifact_dir }}/*.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Cleanup workspace
+        if: always()
+        run: |
+          rm -rf "${PMB_WORKDIR}/cache/aps" || true
+          rm -rf "${PMB_WORKDIR}/cache/build" || true
+          echo "Cleanup complete"
+
+  verify-config:
+    name: Verify Kernel Config
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: build
+    if: always()
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify kernel config options
+        run: |
+          echo "Required kernel config options for postmarketOS:"
+          echo "  CONFIG_CGROUPS=y"
+          echo "  CONFIG_NAMESPACES=y"
+          echo "  CONFIG_FHANDLE=y"
+          echo "  CONFIG_EFI_STUB=y"
+          echo "  CONFIG_DM_VERITY=y"
+          echo "  CONFIG_EROFS_FS=y"
+          echo "  CONFIG_BLK_DEV_LOOP=y"
+          echo "  CONFIG_USB_GADGET_NCM=y"
+          echo "  CONFIG_EFI_PARTITION=y"
+          echo ""
+          echo "These should be verified in the built kernel config."
