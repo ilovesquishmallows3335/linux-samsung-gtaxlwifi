@@ -107,7 +107,7 @@ jobs:
       - name: Initialize pmbootstrap (non-interactive)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Write config file with ALL settings, then minimal init
+          # Write config file with ALL settings
           {
             printf '[DEFAULT]\n'
             printf 'work = %s\n' "${PMB_WORKDIR}"
@@ -121,8 +121,8 @@ jobs:
             printf 'systemd = true\n'
             printf 'pmaports = %s/pmaports\n' "${WORKSPACE_DIR}"
           } > "${PMB_WORKDIR}/pmbootstrap.cfg"
-          # Use config file + minimal flags
-          pmbootstrap --details-to-stdout -c "${PMB_WORKDIR}/pmbootstrap.cfg" -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" -y init
+          # Use yes pipe + stdin from /dev/null to force non-interactive
+          yes | pmbootstrap --details-to-stdout -c "${PMB_WORKDIR}/pmbootstrap.cfg" -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init < /dev/null
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
@@ -367,4 +367,3 @@ jobs:
           echo "  CONFIG_EFI_PARTITION=y"
           echo ""
           echo "These should be verified in the built kernel config."
-          
