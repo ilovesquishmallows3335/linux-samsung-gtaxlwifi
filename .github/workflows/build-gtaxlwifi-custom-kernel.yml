@@ -90,7 +90,8 @@ jobs:
             qemu-user-binfmt \
             binfmt-support \
             curl \
-            jq
+            jq \
+            expect
 
       - name: Clone pmbootstrap (latest from git)
         run: |
@@ -104,25 +105,23 @@ jobs:
           git clone --branch "${PMAPORTS_BR}" --depth 1 \
             "${PMAPORTS_REPO}" pmaports
 
-      - name: Initialize pmbootstrap (non-interactive)
+      - name: Initialize pmbootstrap (non-interactive via expect)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Write config file with ALL settings
-          {
-            printf '[DEFAULT]\n'
-            printf 'work = %s\n' "${PMB_WORKDIR}"
-            printf 'apkcache = %s\n' "${PMB_APKCACHE}"
-            printf 'mirror = %s\n' "${PMB_MIRROR}"
-            printf 'device = %s\n' "${DEVICE}"
-            printf 'vendor = samsung\n'
-            printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
-            printf 'no_fde = true\n'
-            printf 'ui = kde-desktop\n'
-            printf 'systemd = true\n'
-            printf 'pmaports = %s/pmaports\n' "${WORKSPACE_DIR}"
-          } > "${PMB_WORKDIR}/pmbootstrap.cfg"
-          # Use yes pipe + stdin from /dev/null to force non-interactive
-          yes | pmbootstrap --details-to-stdout -c "${PMB_WORKDIR}/pmbootstrap.cfg" -w "${PMB_WORKDIR}" -p "${WORKSPACE_DIR}/pmaports" init < /dev/null
+          expect -c '
+            spawn pmbootstrap --details-to-stdout -w "'"${PMB_WORKDIR}"'" -p "'"${WORKSPACE_DIR}/pmaports"'" init --no-fde --device="'"${DEVICE}"'" --vendor=samsung --kernel="'"${KERNEL_PACKAGE}"'" --ui=kde-desktop --systemd
+            expect {
+                "Work path" { send "'"${PMB_WORKDIR}"'\r"; exp_continue }
+                "pmaports" { send "'"${WORKSPACE_DIR}/pmaports"'\r"; exp_continue }
+                "Device" { send "'"${DEVICE}"'\r"; exp_continue }
+                "Vendor" { send "samsung\r"; exp_continue }
+                "Kernel" { send "'"${KERNEL_PACKAGE}"'\r"; exp_continue }
+                "UI" { send "kde-desktop\r"; exp_continue }
+                "systemd" { send "y\r"; exp_continue }
+                eof { exit 0 }
+                timeout { exit 1 }
+            }
+          '
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
