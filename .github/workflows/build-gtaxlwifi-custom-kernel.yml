@@ -289,11 +289,11 @@ jobs:
         run: |
           diff -u "${{ steps.find-apkbuild.outputs.apkbuild_path }}.bak" "${{ steps.find-apkbuild.outputs.apkbuild_path }}" || true
 
-      - name: Regenerate kernel checksums
+      - name: Regenerate kernel checksums (skip for git-sourced kernel)
         run: |
           cd "${WORKSPACE_DIR}"
-          cp /workspace/gtaxlwifi-build/pmbootstrap_v3.cfg ~/.config/pmbootstrap_v3.cfg
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout checksum "${KERNEL_PACKAGE}"
+          # Skip checksum for git-sourced kernel (commit hash IS the integrity check)
+          echo "Skipping checksum for git-sourced kernel package (commit hash is integrity check)"
 
       - name: Build kernel package
         run: |
