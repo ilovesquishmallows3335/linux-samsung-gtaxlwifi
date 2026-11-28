@@ -157,55 +157,61 @@ jobs:
           LATEST_COMMIT: ${{ steps.kernel-commit.outputs.commit }}
           PKGVER: ${{ steps.kernel-version.outputs.version }}
         run: |
-          python3 -c "
-import os, base64
+          # Write Python script to temp file (single-quoted heredoc = no interpolation)
+          cat > /tmp/gen_apkbuild.py << 'PYEOF'
+import os
+import base64
+
 pkgver = os.environ['PKGVER']
 kernel_repo = os.environ['CUSTOM_KERNEL_REPO']
 kernel_branch = os.environ['CUSTOM_KERNEL_BRANCH']
 latest_commit = os.environ['LATEST_COMMIT']
+apkbuild_path = os.environ['APKBUILD_PATH']
 
 apkbuild = f'''# Maintainer: GitHub Actions build for gtaxlwifi with custom kernel
 pkgname=linux-samsung-gtaxlwifi
 pkgver={pkgver}
 pkgrel=0
-pkgdesc=\"Linux kernel for Samsung Galaxy Tab A 7.0 (2016) - Exynos 7870 (custom: alessandro-fontana/linux-exynos7870)\"
-url=\"https://github.com/alessandro-fontana/linux-exynos7870\"
-arch=\"aarch64\"
-license=\"GPL-2.0-only\"
-depends=\"\"
-makedepends=\"linux-headers aarch64-linux-gnu-gcc dtc\"
-options=\"!check !strip\"
-source=\"git+{kernel_repo}#branch={kernel_branch}\"
-subpackages=\"\$pkgname-dev \$pkgname-doc\"
-_commit=\"{latest_commit}\"
-_config=\"gtaxlwifi_defconfig\"
+pkgdesc="Linux kernel for Samsung Galaxy Tab A 7.0 (2016) - Exynos 7870 (custom: alessandro-fontana/linux-exynos7870)"
+url="https://github.com/alessandro-fontana/linux-exynos7870"
+arch="aarch64"
+license="GPL-2.0-only"
+depends=""
+makedepends="linux-headers aarch64-linux-gnu-gcc dtc"
+options="!check !strip"
+source="git+{kernel_repo}#branch={kernel_branch}"
+subpackages="$pkgname-dev $pkgname-doc"
+_commit="{latest_commit}"
+_config="gtaxlwifi_defconfig"
 
 build() {{
-    cd \"\${srcdir}/\${pkgname}\"
-    for patch in \${source[@]}; do
-        case \$patch in
+    cd "${{srcdir}}/${{pkgname}}"
+    for patch in ${{source[@]}}; do
+        case $patch in
             *.patch)
-                msg \"Applying patch \$patch\"
-                patch -p1 < \"\${srcdir}/\$patch\"
+                msg "Applying patch $patch"
+                patch -p1 < "${{srcdir}}/$patch"
                 ;;
         esac
     done
-    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \${_config}
-    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j\$(nproc) Image.gz dtbs
+    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- ${{_config}}
+    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j$(nproc) Image.gz dtbs
 }}
 
 package() {{
-    cd \"\${srcdir}/\${pkgname}\"
-    install -Dm644 arch/arm64/boot/Image.gz \"\${pkgdir}/boot/Image.gz\"
-    install -d \"\${pkgdir}/boot/dtbs\"
-    find arch/arm64/boot/dts -name \"*.dtb\" -exec install -m644 {} \"\${pkgdir}/boot/dtbs/\" \\;
-    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- INSTALL_MOD_PATH=\"\${pkgdir}\" modules_install
-    rm -f \"\${pkgdir}/lib/modules/\$(make -s kernelrelease)/build\"
-    rm -f \"\${pkgdir}/lib/modules/\$(make -s kernelrelease)/source\"
+    cd "${{srcdir}}/${{pkgname}}"
+    install -Dm644 arch/arm64/boot/Image.gz "${{pkgdir}}/boot/Image.gz"
+    install -d "${{pkgdir}}/boot/dtbs"
+    find arch/arm64/boot/dts -name "*.dtb" -exec install -m644 {{}} "${{pkgdir}}/boot/dtbs/" \;
+    make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- INSTALL_MOD_PATH="${{pkgdir}}" modules_install
+    rm -f "${{pkgdir}}/lib/modules/$(make -s kernelrelease)/build"
+    rm -f "${{pkgdir}}/lib/modules/$(make -s kernelrelease)/source"
 }}'''
-print(base64.b64encode(apkbuild.encode()).decode())
-" > /tmp/apkbuild.b64
-          base64 -d /tmp/apkbuild.b64 > "${APKBUILD_PATH}"
+
+with open(apkbuild_path, 'w') as f:
+    f.write(apkbuild)
+PYEOF
+          python3 /tmp/gen_apkbuild.py
           echo "Generated custom APKBUILD"
 
       - name: Show APKBUILD diff
