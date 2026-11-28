@@ -167,14 +167,16 @@ jobs:
           LATEST_COMMIT: ${{ steps.kernel-commit.outputs.commit }}
           PKGVER: ${{ steps.kernel-version.outputs.version }}
         run: |
-          # Use Python to write APKBUILD - avoids all YAML/heredoc parsing issues
-          python3 << 'PYEOF' > "${APKBUILD_PATH}"
+          # Write APKBUILD using Python script file - avoids all YAML/heredoc parsing issues
+          cat > /tmp/gen_apkbuild.py << 'PYEOF'
 import os
+import sys
 
 pkgver = os.environ['PKGVER']
 kernel_repo = os.environ['CUSTOM_KERNEL_REPO']
 kernel_branch = os.environ['CUSTOM_KERNEL_BRANCH']
 latest_commit = os.environ['LATEST_COMMIT']
+apkbuild_path = os.environ['APKBUILD_PATH']
 
 apkbuild = f'''# Maintainer: GitHub Actions build for gtaxlwifi with custom kernel
 pkgname=linux-samsung-gtaxlwifi
@@ -230,8 +232,11 @@ package() {{
     rm -f "${{pkgdir}}/lib/modules/$(make -s kernelrelease)/source"
 }}
 '''
-print(apkbuild)
+
+with open(apkbuild_path, 'w') as f:
+    f.write(apkbuild)
 PYEOF
+          python3 /tmp/gen_apkbuild.py
           echo "Generated custom APKBUILD"
 
       - name: Show APKBUILD diff
