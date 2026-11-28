@@ -107,6 +107,10 @@ jobs:
       - name: Set up pmbootstrap config
         run: |
           cd "${WORKSPACE_DIR}"
+          # Clean work directory to avoid migration issues
+          sudo rm -rf "${PMB_WORKDIR}"
+          mkdir -p "${PMB_WORKDIR}"
+
           # Set up config file location
           mkdir -p ~/.config
 
