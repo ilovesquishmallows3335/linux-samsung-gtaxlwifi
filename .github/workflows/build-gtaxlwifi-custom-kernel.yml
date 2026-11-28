@@ -240,7 +240,10 @@ jobs:
           fi
           echo "Using kernel repo: ${CUSTOM_KERNEL_REPO}"
           echo "Using kernel branch: ${CUSTOM_KERNEL_BRANCH}"
-          # Build APKBUILD using printf to avoid ${} parsing issues
+          # Build APKBUILD using printf - use commit hash in source URL for reliability
+          # Escape the commit hash for safety
+          COMMIT_HASH="${LATEST_COMMIT}"
+          SOURCE="git+${CUSTOM_KERNEL_REPO}#commit=${COMMIT_HASH}"
           {
             printf '# Maintainer: GitHub Actions build for gtaxlwifi with custom kernel\n'
             printf 'pkgname=linux-samsung-gtaxlwifi\n'
@@ -253,7 +256,7 @@ jobs:
             printf 'depends=""\n'
             printf 'makedepends="linux-headers aarch64-linux-gnu-gcc dtc"\n'
             printf 'options="!check !strip"\n'
-            printf 'source="git+%s#branch=%s"\n' "${CUSTOM_KERNEL_REPO}" "${CUSTOM_KERNEL_BRANCH}"
+            printf 'source="%s"\n' "${SOURCE}"
             printf 'subpackages="$pkgname-dev $pkgname-doc"\n'
             printf '_commit="%s"\n' "${LATEST_COMMIT}"
             printf '_config="gtaxlwifi_defconfig"\n\n'
@@ -280,7 +283,7 @@ jobs:
             printf '    rm -f "${pkgdir}/lib/modules/$(make -s kernelrelease)/source"\n'
             printf '}\n'
           } > "${APKBUILD_PATH}"
-          echo "Generated custom APKBUILD"
+          echo "Generated custom APKBUILD with commit-based source"
 
       - name: Show APKBUILD diff
         run: |
