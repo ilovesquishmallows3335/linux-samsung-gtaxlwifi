@@ -107,13 +107,20 @@ jobs:
       - name: Initialize pmbootstrap (non-interactive)
         run: |
           cd "${WORKSPACE_DIR}"
-          # Pipe 'y' to auto-confirm prompts; use short flags from pmbootstrap help
-          yes | pmbootstrap -w "${PMB_WORKDIR}" -a "${PMB_APKCACHE}" -m "${PMB_MIRROR}" init \
-            --device="${DEVICE}" \
-            --vendor=samsung \
-            --kernel="${KERNEL_PACKAGE}" \
-            --no-fde \
-            --details-to-stdout
+          # Create config file, then init with -w for workdir
+          mkdir -p ~/.config
+          {
+            printf '[General]\n'
+            printf 'work = %s\n' "${PMB_WORKDIR}"
+            printf 'apkcache = %s\n' "${PMB_APKCACHE}"
+            printf 'mirror = %s\n' "${PMB_MIRROR}"
+            printf 'device = %s\n' "${DEVICE}"
+            printf 'vendor = samsung\n'
+            printf 'kernel = %s\n' "${KERNEL_PACKAGE}"
+            printf 'no_fde = true\n'
+            printf 'details_to_stdout = true\n'
+          } > ~/.config/pmbootstrap.cfg
+          yes | pmbootstrap -w "${PMB_WORKDIR}" init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
