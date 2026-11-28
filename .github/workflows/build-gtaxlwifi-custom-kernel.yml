@@ -29,7 +29,6 @@ on:
         type: boolean
 
   schedule:
-    # Run weekly on Sundays at 02:00 UTC
     - cron: '0 2 * * 0'
 
   push:
@@ -59,9 +58,6 @@ jobs:
       id-token: write
 
     steps:
-      # ============================================================
-      # SETUP
-      # ============================================================
       - name: Checkout workflow repository
         uses: actions/checkout@v4
         with:
@@ -94,9 +90,6 @@ jobs:
             curl \
             jq
 
-      # ============================================================
-      # CLONE & CONFIGURE
-      # ============================================================
       - name: Clone pmaports
         run: |
           cd "${WORKSPACE_DIR}"
@@ -116,9 +109,6 @@ jobs:
             --no-fde \
             --details-to-stdout
 
-      # ============================================================
-      # MODIFY KERNEL PACKAGE
-      # ============================================================
       - name: Find kernel APKBUILD
         id: find-apkbuild
         run: |
@@ -167,7 +157,6 @@ jobs:
           LATEST_COMMIT: ${{ steps.kernel-commit.outputs.commit }}
           PKGVER: ${{ steps.kernel-version.outputs.version }}
         run: |
-          # Generate APKBUILD content with Python and base64-encode to avoid all quoting issues
           python3 -c "
 import os, base64
 pkgver = os.environ['PKGVER']
@@ -193,7 +182,6 @@ _config=\"gtaxlwifi_defconfig\"
 
 build() {{
     cd \"\${srcdir}/\${pkgname}\"
-
     for patch in \${source[@]}; do
         case \$patch in
             *.patch)
@@ -202,7 +190,6 @@ build() {{
                 ;;
         esac
     done
-
     make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \${_config}
     make ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- -j\$(nproc) Image.gz dtbs
 }}
@@ -216,7 +203,6 @@ package() {{
     rm -f \"\${pkgdir}/lib/modules/\$(make -s kernelrelease)/build\"
     rm -f \"\${pkgdir}/lib/modules/\$(make -s kernelrelease)/source\"
 }}'''
-
 print(base64.b64encode(apkbuild.encode()).decode())
 " > /tmp/apkbuild.b64
           base64 -d /tmp/apkbuild.b64 > "${APKBUILD_PATH}"
@@ -226,9 +212,6 @@ print(base64.b64encode(apkbuild.encode()).decode())
         run: |
           diff -u "${{ steps.find-apkbuild.outputs.apkbuild_path }}.bak" "${{ steps.find-apkbuild.outputs.apkbuild_path }}" || true
 
-      # ============================================================
-      # BUILD
-      # ============================================================
       - name: Regenerate kernel checksums
         run: |
           cd "${WORKSPACE_DIR}"
@@ -257,21 +240,15 @@ print(base64.b64encode(apkbuild.encode()).decode())
           cd "${WORKSPACE_DIR}"
           pmbootstrap --workdir="${PMB_WORKDIR}" --apkcache="${PMB_APKCACHE}" export
 
-      # ============================================================
-      # ARTIFACTS & RELEASE
-      # ============================================================
       - name: List build artifacts
         id: list-artifacts
         run: |
           ARTIFACT_DIR="${PMB_WORKDIR}/cache/export"
           echo "Artifacts in ${ARTIFACT_DIR}:"
           ls -la "${ARTIFACT_DIR}"
-
-          # Find key files
           BOOT_IMG=$(find "${ARTIFACT_DIR}" -name "boot.img" | head -1)
           RECOVERY_ZIP=$(find "${ARTIFACT_DIR}" -name "*recovery*.zip" | head -1)
           ROOTFS=$(find "${ARTIFACT_DIR}" -name "rootfs.tar.gz" | head -1)
-
           echo "boot_img=${BOOT_IMG}" >> $GITHUB_OUTPUT
           echo "recovery_zip=${RECOVERY_ZIP}" >> $GITHUB_OUTPUT
           echo "rootfs=${ROOTFS}" >> $GITHUB_OUTPUT
@@ -347,20 +324,13 @@ print(base64.b64encode(apkbuild.encode()).decode())
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # ============================================================
-      # CLEANUP
-      # ============================================================
       - name: Cleanup workspace
         if: always()
         run: |
-          # Keep artifacts, clean build cache only
           rm -rf "${PMB_WORKDIR}/cache/aps" || true
           rm -rf "${PMB_WORKDIR}/cache/build" || true
           echo "Cleanup complete"
 
-  # ============================================================
-  # SECONDARY JOB: Verify kernel config
-  # ============================================================
   verify-config:
     name: Verify Kernel Config
     runs-on: ubuntu-latest
@@ -373,8 +343,6 @@ print(base64.b64encode(apkbuild.encode()).decode())
 
       - name: Verify kernel config options
         run: |
-          # This would run after build to verify config
-          # For now, just document required options
           echo "Required kernel config options for postmarketOS:"
           echo "  CONFIG_CGROUPS=y"
           echo "  CONFIG_NAMESPACES=y"
