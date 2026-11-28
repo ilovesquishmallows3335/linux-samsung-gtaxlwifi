@@ -272,9 +272,7 @@ jobs:
       - name: Regenerate kernel checksums
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create version file first (before any pmbootstrap command)
-mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
-# Then shutdown, clean, and run
+          mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
 pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true
 sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap /home/runner/.config/pmbootstrap* /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version 2>/dev/null || true
 mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
@@ -284,9 +282,7 @@ pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-bu
       - name: Build kernel package
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create version file first (before any pmbootstrap command)
-mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
-# Then shutdown, clean, and run
+          mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
 pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true
 sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap /home/runner/.config/pmbootstrap* /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version 2>/dev/null || true
 mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
@@ -296,9 +292,7 @@ pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-bu
       - name: Build device package
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create version file first (before any pmbootstrap command)
-mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
-# Then shutdown, clean, and run
+          mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
 pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true
 sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap /home/runner/.config/pmbootstrap* /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version 2>/dev/null || true
 mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
@@ -308,9 +302,7 @@ pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-bu
       - name: Build fb-refresher package
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create version file first (before any pmbootstrap command)
-mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
-# Then shutdown, clean, and run
+          mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
 pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true
 sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap /home/runner/.config/pmbootstrap* /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version 2>/dev/null || true
 mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
@@ -320,9 +312,7 @@ pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-bu
       - name: Create installation image (recovery ZIP) with plasma-desktop + fb-refresher
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create version file first (before any pmbootstrap command)
-mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
-# Then shutdown, clean, and run
+          mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
 pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true
 sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap /home/runner/.config/pmbootstrap* /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version 2>/dev/null || true
 mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
@@ -335,9 +325,7 @@ pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-bu
       - name: Export build artifacts
         run: |
           cd "${WORKSPACE_DIR}"
-          # Create version file first (before any pmbootstrap command)
-mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
-# Then shutdown, clean, and run
+          mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
 pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports shutdown 2>/dev/null || true
 sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap /home/runner/.config/pmbootstrap* /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version 2>/dev/null || true
 mkdir -p /workspace/gtaxlwifi-build/pmbootstrap && echo "8" > /workspace/gtaxlwifi-build/pmbootstrap/.pmbootstrap_version
