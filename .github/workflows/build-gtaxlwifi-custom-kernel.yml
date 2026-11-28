@@ -104,18 +104,22 @@ jobs:
           git clone --branch "${PMAPORTS_BR}" --depth 1 \
             "${PMAPORTS_REPO}" pmaports
 
-      - name: Initialize pmbootstrap
+      - name: Initialize pmbootstrap (via config file)
         run: |
           cd "${WORKSPACE_DIR}"
-          pmbootstrap init \
-            --workdir="${PMB_WORKDIR}" \
-            --apkcache="${PMB_APKCACHE}" \
-            --mirror="${PMB_MIRROR}" \
-            --device="${DEVICE}" \
-            --vendor=samsung \
-            --kernel="${KERNEL_PACKAGE}" \
-            --no-fde \
-            --details-to-stdout
+          # Create pmbootstrap config file
+          cat > ~/.config/pmbootstrap.cfg << EOF
+[General]
+work = ${PMB_WORKDIR}
+apkcache = ${PMB_APKCACHE}
+mirror = ${PMB_MIRROR}
+device = ${DEVICE}
+vendor = samsung
+kernel = ${KERNEL_PACKAGE}
+no_fde = true
+details_to_stdout = true
+EOF
+          pmbootstrap init
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
