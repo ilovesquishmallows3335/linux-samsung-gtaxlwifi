@@ -147,8 +147,7 @@ jobs:
             } > ~/.config/pmbootstrap_v3.cfg
             echo "Generated config file (no work path)"
           fi
-          # Run init once to properly initialize work directory with version
-          pmbootstrap -w /workspace/gtaxlwifi-build/pmbootstrap -p /workspace/gtaxlwifi-build/pmaports -c ~/.config/pmbootstrap_v3.cfg --details-to-stdout -y init
+          # Config is ready - skip init entirely (build commands work with version file)
 
       - name: Find kernel APKBUILD
         id: find-apkbuild
