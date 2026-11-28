@@ -135,6 +135,7 @@ jobs:
               printf 'no_fde = true\n'
               printf 'ui = plasma-desktop\n'
               printf 'systemd = true\n'
+              printf 'pmaports = /workspace/gtaxlwifi-build/pmbootstrap/pmaports\n'
               printf 'channel = edge\n'
             } > ~/.config/pmbootstrap_v3.cfg
           fi
@@ -166,6 +167,8 @@ jobs:
       - name: Find kernel APKBUILD
         id: find-apkbuild
         run: |
+          # Wait for pmaports to be cloned (init should have done this)
+          ls -la /workspace/gtaxlwifi-build/pmbootstrap/pmaports/ 2>/dev/null || echo "pmaports not yet cloned"
           # Search in main kernel package locations (pmbootstrap clones pmaports to work dir)
           APKBUILD_PATH=$(find "/workspace/gtaxlwifi-build/pmbootstrap/pmaports" -name "APKBUILD" -path "*/kernel/*${KERNEL_PACKAGE}*" | head -1)
           if [ -z "${APKBUILD_PATH}" ]; then
