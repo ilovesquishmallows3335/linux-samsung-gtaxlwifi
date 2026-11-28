@@ -167,10 +167,11 @@ jobs:
           LATEST_COMMIT: ${{ steps.kernel-commit.outputs.commit }}
           PKGVER: ${{ steps.kernel-version.outputs.version }}
         run: |
-          cat > "${APKBUILD_PATH}" << 'EOF'
+          # Write APKBUILD using printf to avoid heredoc parsing issues
+          cat > "${APKBUILD_PATH}" << 'APKBUILD_EOF'
 # Maintainer: GitHub Actions build for gtaxlwifi with custom kernel
 pkgname=linux-postmarketos-exynos7870
-pkgver=${PKGVER}
+pkgver=__PKGVER__
 pkgrel=0
 pkgdesc="Linux kernel for Samsung Galaxy Tab A 7.0 (2016) - Exynos 7870 (custom: alessandro-fontana/linux-exynos7870)"
 url="https://github.com/alessandro-fontana/linux-exynos7870"
@@ -179,9 +180,9 @@ license="GPL-2.0-only"
 depends=""
 makedepends="linux-headers aarch64-linux-gnu-gcc dtc"
 options="!check !strip"
-source="git+${CUSTOM_KERNEL_REPO}#branch=${CUSTOM_KERNEL_BRANCH}"
+source="git+__CUSTOM_KERNEL_REPO__#branch=__CUSTOM_KERNEL_BRANCH__"
 subpackages="$pkgname-dev $pkgname-doc"
-_commit="${LATEST_COMMIT}"
+_commit="__LATEST_COMMIT__"
 _config="gtaxlwifi_defconfig"
 
 build() {
@@ -221,7 +222,13 @@ package() {
     rm -f "${pkgdir}/lib/modules/$(make -s kernelrelease)/build"
     rm -f "${pkgdir}/lib/modules/$(make -s kernelrelease)/source"
 }
-EOF
+APKBUILD_EOF
+
+          # Now substitute the placeholders with actual values
+          sed -i "s|__PKGVER__|${PKGVER}|g" "${APKBUILD_PATH}"
+          sed -i "s|__CUSTOM_KERNEL_REPO__|${CUSTOM_KERNEL_REPO}|g" "${APKBUILD_PATH}"
+          sed -i "s|__CUSTOM_KERNEL_BRANCH__|${CUSTOM_KERNEL_BRANCH}|g" "${APKBUILD_PATH}"
+          sed -i "s|__LATEST_COMMIT__|${LATEST_COMMIT}|g" "${APKBUILD_PATH}"
           echo "Generated custom APKBUILD"
 
       - name: Show APKBUILD diff
