@@ -110,7 +110,7 @@ jobs:
           git clone --depth 1 https://gitlab.postmarketos.org/postmarketOS/pmbootstrap.git /tmp/pmbootstrap
           sudo pip3 install --break-system-packages /tmp/pmbootstrap
 
-      - name: Initialize pmbootstrap (with expect for non-interactive init)
+      - name: Initialize pmbootstrap (non-interactive via heredoc)
         run: |
           cd "${WORKSPACE_DIR}"
           # Clean all possible pmbootstrap directories
@@ -118,7 +118,7 @@ jobs:
           sudo rm -rf /workspace/gtaxlwifi-build/pmbootstrap /home/runner/.local/var/pmbootstrap 2>/dev/null || true
           mkdir -p /workspace/gtaxlwifi-build/pmbootstrap
 
-          # Set up config file - NO pmaports path (let pmbootstrap use default work/pmaports)
+          # Set up config file - NO pmaports path (let pmbootstrap use default)
           mkdir -p ~/.config
           if [ -f "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ]; then
             cp "${WORKSPACE_DIR}/pmbootstrap_v3.cfg" ~/.config/pmbootstrap_v3.cfg
